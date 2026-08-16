@@ -23,6 +23,7 @@ DEFAULT_ARGS = {
 
 def pull_data_dvc(**context):
     import subprocess
+
     try:
         result = subprocess.run(["dvc", "pull"], capture_output=True, text=True, timeout=300)
         if result.returncode != 0:
@@ -35,6 +36,7 @@ def pull_data_dvc(**context):
 
 def run_training_pipeline_task(**context):
     import sys
+
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
     import mlflow
@@ -51,7 +53,9 @@ def register_model_mlflow(**context):
     import mlflow
     from mlflow.tracking import MlflowClient
 
-    run_id = context["task_instance"].xcom_pull(key="mlflow_run_id", task_ids="run_training_pipeline")
+    run_id = context["task_instance"].xcom_pull(
+        key="mlflow_run_id", task_ids="run_training_pipeline"
+    )
     if not run_id:
         logger.warning("No run_id — skipping model registration")
         return
@@ -66,7 +70,9 @@ def register_model_mlflow(**context):
 
 
 def notify_completion(**context):
-    run_id = context["task_instance"].xcom_pull(key="mlflow_run_id", task_ids="run_training_pipeline")
+    run_id = context["task_instance"].xcom_pull(
+        key="mlflow_run_id", task_ids="run_training_pipeline"
+    )
     logger.info("Pipeline done | date=%s | run_id=%s", context["ds"], run_id)
 
 
