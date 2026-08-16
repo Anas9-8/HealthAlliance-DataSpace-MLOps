@@ -1,11 +1,5 @@
-import pytest
-import sys
-import os
-
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-os.environ.setdefault("API_KEYS", "dev-key-dkfz,dev-key-ukhd,dev-key-embl")
-
 from fastapi.testclient import TestClient
+
 from src.api.main import app
 
 client = TestClient(app)
@@ -36,7 +30,9 @@ def test_predict_missing_api_key_returns_403():
 
 
 def test_predict_wrong_api_key_returns_403():
-    assert client.post("/api/v1/predict", json=BASE, headers={"X-API-Key": "bad"}).status_code == 403
+    assert (
+        client.post("/api/v1/predict", json=BASE, headers={"X-API-Key": "bad"}).status_code == 403
+    )
 
 
 def test_institutions_missing_api_key_returns_403():
@@ -65,10 +61,39 @@ def test_predict_risk_score_in_valid_range():
 
 def test_predict_high_risk_patient():
     # encounters>1(+0.35) + meds>15(+0.25) + age>65(+0.20) + conditions>7(+0.20) = 1.0
-    payload = {**BASE, "age": 75,
-               "conditions": ["diabetes", "CHF", "hypertension", "CKD", "COPD", "atrial_fibrillation", "depression", "anemia"],
-               "medications": ["m1","m2","m3","m4","m5","m6","m7","m8","m9","m10","m11","m12","m13","m14","m15","m16"],
-               "recent_encounters": 3}
+    payload = {
+        **BASE,
+        "age": 75,
+        "conditions": [
+            "diabetes",
+            "CHF",
+            "hypertension",
+            "CKD",
+            "COPD",
+            "atrial_fibrillation",
+            "depression",
+            "anemia",
+        ],
+        "medications": [
+            "m1",
+            "m2",
+            "m3",
+            "m4",
+            "m5",
+            "m6",
+            "m7",
+            "m8",
+            "m9",
+            "m10",
+            "m11",
+            "m12",
+            "m13",
+            "m14",
+            "m15",
+            "m16",
+        ],
+        "recent_encounters": 3,
+    }
     r = client.post("/api/v1/predict", json=payload, headers=AUTH).json()
     assert r["risk_level"] == "HIGH"
     assert r["readmission_risk"] >= 0.6
@@ -107,14 +132,23 @@ def test_institutions_contains_expected_ids():
 
 
 def test_ingest_valid_fhir_records():
-    records = [{"resourceType": "Patient", "id": "test-001", "gender": "male", "birthDate": "1960-01-01"}]
+    records = [
+        {"resourceType": "Patient", "id": "test-001", "gender": "male", "birthDate": "1960-01-01"}
+    ]
     r = client.post("/api/v1/data/ingest", json=records, headers=AUTH).json()
     assert r["accepted"] == 1
     assert r["rejected"] == 0
 
 
 def test_ingest_invalid_resource_type():
-    records = [{"resourceType": "Observation", "id": "obs-001", "gender": "female", "birthDate": "1970-05-10"}]
+    records = [
+        {
+            "resourceType": "Observation",
+            "id": "obs-001",
+            "gender": "female",
+            "birthDate": "1970-05-10",
+        }
+    ]
     r = client.post("/api/v1/data/ingest", json=records, headers=AUTH).json()
     assert r["rejected"] == 1
     assert len(r["errors"]) == 1

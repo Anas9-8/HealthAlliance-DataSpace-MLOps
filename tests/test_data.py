@@ -1,18 +1,18 @@
-import sys
-import os
-
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-
 import pandas as pd
-import pytest
-from src.data import load_patient_data, parse_institution_data, preprocess_features, validate_fhir_record
+
+from src.data import parse_institution_data, preprocess_features, validate_fhir_record
 
 
 def test_preprocess_features_returns_expected_columns():
-    df = pd.DataFrame({
-        "age": [45, 60], "num_conditions": [2, 3], "num_medications": [1, 6],
-        "recent_encounters": [2, 5], "gender": ["male", "female"],
-    })
+    df = pd.DataFrame(
+        {
+            "age": [45, 60],
+            "num_conditions": [2, 3],
+            "num_medications": [1, 6],
+            "recent_encounters": [2, 5],
+            "gender": ["male", "female"],
+        }
+    )
     result = preprocess_features(df)
     assert "gender_encoded" in result.columns
     assert "gender" not in result.columns
@@ -30,16 +30,31 @@ def test_preprocess_features_only_returns_known_feature_cols():
 
 
 def test_validate_fhir_record_valid():
-    record = {"resourceType": "Patient", "id": "dkfz-001", "gender": "male", "birthDate": "1960-01-01"}
+    record = {
+        "resourceType": "Patient",
+        "id": "dkfz-001",
+        "gender": "male",
+        "birthDate": "1960-01-01",
+    }
     assert validate_fhir_record(record) is True
 
 
 def test_validate_fhir_record_missing_gender():
-    assert validate_fhir_record({"resourceType": "Patient", "id": "dkfz-002", "birthDate": "1960-01-01"}) is False
+    assert (
+        validate_fhir_record(
+            {"resourceType": "Patient", "id": "dkfz-002", "birthDate": "1960-01-01"}
+        )
+        is False
+    )
 
 
 def test_validate_fhir_record_missing_id():
-    assert validate_fhir_record({"resourceType": "Patient", "gender": "female", "birthDate": "1960-01-01"}) is False
+    assert (
+        validate_fhir_record(
+            {"resourceType": "Patient", "gender": "female", "birthDate": "1960-01-01"}
+        )
+        is False
+    )
 
 
 def test_validate_fhir_record_empty_dict():
@@ -47,14 +62,24 @@ def test_validate_fhir_record_empty_dict():
 
 
 def test_validate_fhir_record_all_fields_present():
-    record = {"resourceType": "Patient", "id": "embl-999", "gender": "other", "birthDate": "1990-06-15"}
+    record = {
+        "resourceType": "Patient",
+        "id": "embl-999",
+        "gender": "other",
+        "birthDate": "1990-06-15",
+    }
     assert validate_fhir_record(record) is True
 
 
 def test_parse_institution_data_returns_dataframe():
     records = [
         {"resourceType": "Patient", "id": "ukhd-001", "gender": "male", "birthDate": "1955-03-10"},
-        {"resourceType": "Patient", "id": "ukhd-002", "gender": "female", "birthDate": "1970-07-22"},
+        {
+            "resourceType": "Patient",
+            "id": "ukhd-002",
+            "gender": "female",
+            "birthDate": "1970-07-22",
+        },
     ]
     df = parse_institution_data("ukhd", records)
     assert isinstance(df, pd.DataFrame)
