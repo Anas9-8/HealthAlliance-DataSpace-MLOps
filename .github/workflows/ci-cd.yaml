@@ -13,9 +13,29 @@ env:
 
 jobs:
   test:
-    name: Run Tests
+    name: Tests against PostgreSQL
     runs-on: ubuntu-latest
-    
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: healthalliance
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: healthalliance_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U healthalliance"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      # The suite runs against the same database engine the deployment uses, not SQLite.
+      DATABASE_URL: postgresql://healthalliance:ci_password@localhost:5432/healthalliance_test
+      JWT_SECRET: ci-only-secret-value-not-used-anywhere-else
+
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
@@ -23,7 +43,7 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@v5
       with:
-        python-version: '3.10'
+        python-version: '3.11'
 
     - name: Install dependencies
       run: |
@@ -31,36 +51,68 @@ jobs:
         pip install -r requirements.txt
 
     - name: Run tests
-      run: |
-        pytest tests/ -v --cov=src --cov-report=xml
-    
+      run: pytest tests/ -v --cov=src --cov-report=xml
+
     - name: Upload coverage
       uses: codecov/codecov-action@v3
       with:
         file: ./coverage.xml
         fail_ci_if_error: false
 
+  manifests:
+    name: Validate Kubernetes manifests
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Install kubeconform
+      run: |
+        curl -sSL -o /tmp/kubeconform.tar.gz \
+          https://github.com/yannh/kubeconform/releases/download/v0.6.4/kubeconform-linux-amd64.tar.gz
+        tar -xzf /tmp/kubeconform.tar.gz -C /tmp
+        sudo install /tmp/kubeconform /usr/local/bin/kubeconform
+
+    - name: Validate every manifest
+      run: scripts/validate_k8s.sh
+
+  dag-integrity:
+    name: Airflow DAG integrity
+    runs-on: ubuntu-latest
+    container:
+      image: apache/airflow:2.8.0-python3.11
+      options: --user root
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Install what the DAG tasks import
+      run: pip install --no-cache-dir -r airflow/requirements-airflow.txt
+
+    - name: Parse and validate the DAGs
+      run: python scripts/check_dags.py
+
   build:
     name: Build and Push Docker Image
     runs-on: ubuntu-latest
-    needs: test
+    needs: [test, manifests, dag-integrity]
     if: github.ref == 'refs/heads/main'
-    
+
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
-    
+      uses: actions/checkout@v4
+
     - name: Configure AWS credentials
       uses: aws-actions/configure-aws-credentials@v2
       with:
         aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         aws-region: ${{ env.AWS_REGION }}
-    
+
     - name: Login to Amazon ECR
       id: login-ecr
       uses: aws-actions/amazon-ecr-login@v1
-    
+
     - name: Build, tag, and push image to Amazon ECR
       env:
         ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
@@ -70,7 +122,7 @@ jobs:
         docker tag $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG $ECR_REGISTRY/$ECR_REPOSITORY:latest
         docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
         docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
-    
+
     - name: Output image details
       env:
         ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
@@ -84,22 +136,22 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     if: github.ref == 'refs/heads/main'
-    
+
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
-    
+      uses: actions/checkout@v4
+
     - name: Configure AWS credentials
       uses: aws-actions/configure-aws-credentials@v2
       with:
         aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         aws-region: ${{ env.AWS_REGION }}
-    
+
     - name: Update kubeconfig
       run: |
         aws eks update-kubeconfig --name ${{ env.EKS_CLUSTER_NAME }} --region ${{ env.AWS_REGION }}
-    
+
     - name: Create Kubernetes secrets from SSM
       run: |
         # Secrets are created from AWS SSM — never from secrets-template.yaml
@@ -109,6 +161,7 @@ jobs:
 
     - name: Deploy to Kubernetes
       run: |
+        kubectl apply -f k8s/rbac.yaml
         kubectl apply -f k8s/configmap.yaml
         kubectl apply -f k8s/postgres-pvc.yaml
         kubectl apply -f k8s/database-deployment.yaml
@@ -118,7 +171,7 @@ jobs:
         kubectl apply -f k8s/api-hpa.yaml
         kubectl apply -f k8s/frontend-deployment.yaml
         kubectl apply -f k8s/ingress.yaml 2>/dev/null || true
-    
+
     - name: Verify deployment
       run: |
         kubectl rollout status deployment/healthalliance-api

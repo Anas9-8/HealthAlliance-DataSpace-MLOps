@@ -15,6 +15,12 @@ spec:
       labels:
         app: healthalliance-api
     spec:
+      serviceAccountName: healthalliance-api
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
       containers:
       - name: api
         image: ACCOUNT_ID.dkr.ecr.eu-central-1.amazonaws.com/healthalliance-mlops-app:latest
@@ -42,6 +48,23 @@ spec:
             configMapKeyRef:
               name: healthalliance-config
               key: allowed-origins
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: healthalliance-secrets
+              key: jwt-secret
+        - name: ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: healthalliance-secrets
+              key: admin-password
+        - name: ANALYST_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: healthalliance-secrets
+              key: analyst-password
+        - name: APP_ENV
+          value: "production"
         resources:
           requests:
             memory: "256Mi"
@@ -56,10 +79,16 @@ spec:
           initialDelaySeconds: 30
           periodSeconds: 10
           failureThreshold: 3
+        # Readiness checks the database and the loaded model, not just process liveness.
         readinessProbe:
           httpGet:
-            path: /health
+            path: /health/ready
             port: 8000
           initialDelaySeconds: 10
           periodSeconds: 5
           failureThreshold: 3
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop: ["ALL"]

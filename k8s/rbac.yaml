@@ -1,0 +1,69 @@
+# Role-based access control for the two identities in this deployment.
+#
+# 1. healthalliance-api is the ServiceAccount the API pods run as. The API never calls the
+#    Kubernetes API, so it is granted nothing and its token is not mounted. That is the least
+#    privilege it can have.
+# 2. healthalliance-deployer is the identity the CI deploy job assumes. It is granted exactly
+#    the verbs that job uses: applying the workload manifests and watching the rollout.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: healthalliance-api
+  labels:
+    app: healthalliance-api
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: healthalliance-deployer
+  labels:
+    app: healthalliance-api
+    role: deployer
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: healthalliance-deployer
+  labels:
+    app: healthalliance-api
+rules:
+  # kubectl apply on the workload manifests.
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["services", "configmaps", "persistentvolumeclaims"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+  # scripts/create_k8s_secrets.sh writes the Secret. It is never read back.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create", "update", "patch"]
+  # kubectl rollout status and kubectl get pods.
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: healthalliance-deployer
+  labels:
+    app: healthalliance-api
+subjects:
+  - kind: ServiceAccount
+    name: healthalliance-deployer
+roleRef:
+  kind: Role
+  name: healthalliance-deployer
+  apiGroup: rbac.authorization.k8s.io
