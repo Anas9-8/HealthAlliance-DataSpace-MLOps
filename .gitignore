@@ -271,3 +271,4 @@ frontend/package-lock.json
 
 # Audit virtualenv (temporary)
 .venv-audit/
+.venv-clean/
