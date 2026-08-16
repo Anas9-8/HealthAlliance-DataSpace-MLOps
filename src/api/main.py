@@ -1,4 +1,5 @@
 import hashlib
+import json
 import logging
 import os
 import socket
@@ -65,6 +66,7 @@ ALLOWED_ORIGINS = _csv_env(
     "ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:3000,http://localhost:3001"
 )
 MODEL_PATH = os.getenv("MODEL_OUTPUT_PATH", "models/readmission_model.pkl")
+METRICS_PATH = os.getenv("METRICS_OUTPUT_PATH", "metrics/train_metrics.json")
 TRAINING_DATA_PATH = os.getenv("TRAINING_DATA_PATH", "data/processed/patients.csv")
 SYNTHETIC_FALLBACK_SIZE = 1000
 
@@ -128,7 +130,7 @@ def _train_and_cache() -> RiskModel:
 
 def _load_model() -> RiskModel:
     """Resolve the model to serve, preferring the MLflow registry when one is configured."""
-    global _risk_model
+    global _risk_model, _roc_auc
     if _risk_model is not None:
         return _risk_model
 
@@ -146,10 +148,21 @@ def _load_model() -> RiskModel:
             )
 
     if os.path.exists(MODEL_PATH):
+        if _roc_auc is None:
+            _roc_auc = _recorded_roc_auc()
         _risk_model = load_risk_model_from_file(MODEL_PATH, roc_auc=_roc_auc)
     else:
         _risk_model = _train_and_cache()
     return _risk_model
+
+
+def _recorded_roc_auc() -> float | None:
+    """Read the ROC-AUC of the current artefact from the metrics file the training run wrote."""
+    try:
+        with open(METRICS_PATH, encoding="utf-8") as f:
+            return float(json.load(f)["roc_auc"])
+    except (OSError, KeyError, ValueError):
+        return None
 
 
 def _retrain(n_patients: int = SYNTHETIC_FALLBACK_SIZE) -> None:

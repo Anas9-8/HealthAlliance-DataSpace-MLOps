@@ -566,3 +566,10 @@ def test_ingest_accepts_a_mixed_batch_and_reports_both_counts():
     body = client.post("/api/v1/data/ingest", json=records, headers=AUTH).json()
     assert (body["accepted"], body["rejected"]) == (1, 1)
     assert any("resourceType" in e for e in body["errors"])
+
+
+def test_model_info_reports_the_recorded_roc_auc():
+    body = client.get("/api/v1/model/info", headers=_bearer("admin", "admin123")).json()
+    assert body["model_source"].startswith("file:")
+    assert body["roc_auc"] is not None
+    assert 0.0 <= body["roc_auc"] <= 1.0
