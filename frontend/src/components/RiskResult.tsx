@@ -72,6 +72,9 @@ export default function RiskResult({ result }: Props) {
         <span className="text-sm text-gray-500 mt-1">
           Confidence: {Math.round(result.confidence * 100)}%
         </span>
+        <span className="text-xs text-gray-400 mt-1 font-mono">
+          model {result.model_version}
+        </span>
       </div>
 
       {/* Risk bar */}

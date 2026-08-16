@@ -25,9 +25,9 @@ export default function InstitutionCard({ institution }: Props) {
       <div className="border-t border-gray-100 pt-3">
         <p className="text-sm text-gray-600">
           <span className="font-semibold text-primary-700">
-            {institution.patient_count.toLocaleString()}
+            {institution.predictions_served.toLocaleString()}
           </span>{' '}
-          patients
+          predictions served
         </p>
       </div>
     </div>

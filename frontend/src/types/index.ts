@@ -13,6 +13,8 @@ export interface PatientRiskResponse {
   readmission_risk: number
   risk_level: 'LOW' | 'MEDIUM' | 'HIGH'
   confidence: number
+  predicted_readmission: boolean
+  model_version: string
   recommendations: string[]
 }
 
@@ -20,6 +22,7 @@ export interface Institution {
   id: string
   name: string
   location: string
+  predictions_served: number
   patient_count: number
 }
 

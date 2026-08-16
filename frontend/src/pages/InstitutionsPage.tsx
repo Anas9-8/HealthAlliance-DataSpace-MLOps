@@ -15,12 +15,12 @@ export default function InstitutionsPage() {
       .finally(() => setLoading(false))
   }, [])
 
-  const total = institutions.reduce((s, i) => s + i.patient_count, 0)
+  const total = institutions.reduce((s, i) => s + i.predictions_served, 0)
 
   return (
     <div className="max-w-3xl space-y-6">
       <p className="text-sm text-gray-500">
-        Federated network of German research and clinical institutions contributing patient data.
+        Federated network of German research and clinical institutions. Counts are predictions this API has served for each institution.
       </p>
 
       {loading && (
@@ -39,7 +39,7 @@ export default function InstitutionsPage() {
             {institutions.map((inst) => <InstitutionCard key={inst.id} institution={inst} />)}
           </div>
           <p className="text-sm text-gray-500 text-right">
-            Total patients: <span className="font-semibold text-gray-700">{total.toLocaleString()}</span>
+            Total predictions served: <span className="font-semibold text-gray-700">{total.toLocaleString()}</span>
           </p>
         </>
       )}
