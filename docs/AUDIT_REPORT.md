@@ -1,5 +1,15 @@
 # Engineering Audit Report
 
+This document is a historical record of the audit and hardening pass on branch
+`audit/hardening`. It describes the repository as it was at that point.
+
+A later pass on branch `feature/close-claims` implemented most of what this report listed as
+unchanged or weak. Read `docs/CLAIM_CLOSURE_REPORT.md` for what changed and what did not, and
+`docs/VERIFIED_FACTS.md` for the current numbers. In particular, the sections below headed
+"Found but deliberately not changed" and "The three weakest remaining aspects" are out of date:
+the prediction endpoint now serves the model, the API now uses PostgreSQL, DVC is configured,
+and passwords are hashed.
+
 This document records a full audit and hardening pass on the repository. It was produced on
 branch `audit/hardening`. Git history was not rewritten.
 
