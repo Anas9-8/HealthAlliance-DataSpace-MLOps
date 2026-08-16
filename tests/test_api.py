@@ -384,12 +384,23 @@ def test_api_key_caller_is_recorded_without_storing_the_key():
     assert "dev-key-dkfz" not in row.requested_by
 
 
-def test_predictions_endpoint_returns_recent_rows():
+def test_predictions_endpoint_returns_the_newest_row_first():
+    token = _bearer("admin", "admin123")
     client.post("/api/v1/predict", json={**BASE, "patient_id": "AUDIT-LIST"}, headers=AUTH)
-    rows = client.get("/api/v1/predictions?limit=5", headers=_bearer("admin", "admin123")).json()
+    rows = client.get("/api/v1/predictions?limit=1", headers=token).json()
     assert isinstance(rows, list)
-    assert len(rows) <= 5
-    assert any(r["patient_id"] == "AUDIT-LIST" for r in rows)
+    assert len(rows) == 1
+    assert rows[0]["patient_id"] == "AUDIT-LIST"
+
+
+def test_predictions_endpoint_respects_the_limit():
+    token = _bearer("admin", "admin123")
+    for index in range(3):
+        client.post(
+            "/api/v1/predict", json={**BASE, "patient_id": f"AUDIT-LIMIT-{index}"}, headers=AUTH
+        )
+    rows = client.get("/api/v1/predictions?limit=2", headers=token).json()
+    assert [r["patient_id"] for r in rows] == ["AUDIT-LIMIT-2", "AUDIT-LIMIT-1"]
 
 
 def test_predictions_endpoint_requires_a_token():

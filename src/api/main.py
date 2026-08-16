@@ -446,11 +446,14 @@ async def list_predictions(
     user=Depends(require_jwt),
     session: Session = Depends(get_session),
 ):
-    """Most recent rows from the prediction audit trail."""
+    """Most recent rows from the prediction audit trail.
+
+    Ordered by primary key rather than by timestamp. The table is append only, so the key is
+    the insertion order, and two rows written in the same clock tick still come back in a
+    defined order.
+    """
     limit = max(1, min(limit, 500))
-    rows = session.scalars(
-        select(Prediction).order_by(desc(Prediction.created_at), desc(Prediction.id)).limit(limit)
-    ).all()
+    rows = session.scalars(select(Prediction).order_by(desc(Prediction.id)).limit(limit)).all()
     return list(rows)
 
 

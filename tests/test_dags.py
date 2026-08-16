@@ -10,11 +10,17 @@ import os
 
 import pytest
 
-pytest.importorskip("airflow", reason="airflow is only installed in the Airflow image")
+# The repository has its own airflow/ directory, which shadows the package when the project
+# root is on sys.path. Importing the submodule directly is what actually tells us whether the
+# real Airflow distribution is installed.
+airflow_models = pytest.importorskip(
+    "airflow.models", reason="airflow is only installed in the Airflow image"
+)
+DagBag = airflow_models.DagBag
 
-from airflow.models import DagBag  # noqa: E402
-
-DAG_FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "airflow", "dags")
+DAG_FOLDER = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "airflow", "dags"
+)
 EXPECTED_DAG_IDS = {"fhir_data_ingestion", "model_retraining"}
 
 
