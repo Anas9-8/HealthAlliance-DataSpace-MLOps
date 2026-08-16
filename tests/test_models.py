@@ -7,7 +7,17 @@ import pytest
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.preprocessing import StandardScaler
 
-from src.models import load_model, predict_risk, save_model, train_model
+from src.models import (
+    RiskModel,
+    build_inference_pipeline,
+    file_version,
+    load_model,
+    load_risk_model_from_file,
+    predict_risk,
+    risk_band,
+    save_model,
+    train_model,
+)
 
 
 def _sample_df(n=100, seed=42):
@@ -103,5 +113,67 @@ def test_save_load_model_roundtrip():
             )
             < 1e-9
         )
+    finally:
+        os.unlink(path)
+
+
+def test_train_model_reports_the_wider_metric_set():
+    _, _, metrics = train_model(_sample_df(200))
+    for key in ("pr_auc", "precision", "recall", "f1", "confusion_matrix", "n_train", "n_test"):
+        assert key in metrics
+
+
+def test_inference_pipeline_matches_scaler_plus_model():
+    model, scaler, _ = train_model(_sample_df(200))
+    features = {
+        "age": 70,
+        "num_conditions": 3,
+        "num_medications": 6,
+        "recent_encounters": 4,
+        "gender_encoded": 1,
+    }
+    risk_model = RiskModel(estimator=build_inference_pipeline(model, scaler))
+    assert abs(risk_model.predict_proba(features) - predict_risk(model, scaler, features)) < 1e-12
+
+
+def test_risk_model_predict_returns_a_class():
+    model, scaler, _ = train_model(_sample_df(200))
+    risk_model = RiskModel(estimator=build_inference_pipeline(model, scaler))
+    assert risk_model.predict({"age": 70}) in (0, 1)
+
+
+@pytest.mark.parametrize(
+    "probability,expected",
+    [(0.0, "LOW"), (0.29, "LOW"), (0.3, "MEDIUM"), (0.59, "MEDIUM"), (0.6, "HIGH"), (1.0, "HIGH")],
+)
+def test_risk_band_cut_points(probability, expected):
+    assert risk_band(probability) == expected
+
+
+def test_load_risk_model_from_file_records_a_content_version():
+    model, scaler, _ = train_model(_sample_df())
+    with tempfile.NamedTemporaryFile(suffix=".pkl", delete=False) as f:
+        path = f.name
+    try:
+        save_model(model, scaler, path)
+        loaded = load_risk_model_from_file(path)
+        assert loaded.version.startswith("sha256:")
+        assert loaded.version == file_version(path)
+        assert loaded.source == f"file:{path}"
+    finally:
+        os.unlink(path)
+
+
+def test_model_version_changes_when_the_artefact_changes():
+    with tempfile.NamedTemporaryFile(suffix=".pkl", delete=False) as f:
+        path = f.name
+    try:
+        model_a, scaler_a, _ = train_model(_sample_df(seed=1))
+        save_model(model_a, scaler_a, path)
+        version_a = file_version(path)
+
+        model_b, scaler_b, _ = train_model(_sample_df(seed=2))
+        save_model(model_b, scaler_b, path)
+        assert file_version(path) != version_a
     finally:
         os.unlink(path)

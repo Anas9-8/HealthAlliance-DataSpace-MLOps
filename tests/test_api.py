@@ -1,8 +1,47 @@
-from fastapi.testclient import TestClient
+from datetime import datetime, timedelta, timezone
 
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+
+import src.api.main as api
 from src.api.main import app
+from src.db import Prediction, User, session_scope
+from src.models import RiskModel
 
 client = TestClient(app)
+
+
+class _ConstantEstimator:
+    """Stand-in model that always returns the same probability."""
+
+    def __init__(self, probability):
+        self.probability = probability
+
+    def predict_proba(self, frame):
+        return [[1.0 - self.probability, self.probability]] * len(frame)
+
+    def predict(self, frame):
+        return [int(self.probability >= 0.5)] * len(frame)
+
+
+@pytest.fixture
+def constant_model():
+    """Swap the served model for one with a known output, then restore the real one."""
+    original = api._risk_model
+
+    def install(probability, version="test-model"):
+        api.set_risk_model(
+            RiskModel(
+                estimator=_ConstantEstimator(probability),
+                version=version,
+                source="test",
+            )
+        )
+
+    yield install
+    api.set_risk_model(original)
+
 
 AUTH = {"X-API-Key": "dev-key-dkfz"}
 BASE = {
@@ -60,7 +99,8 @@ def test_predict_risk_score_in_valid_range():
 
 
 def test_predict_high_risk_patient():
-    # encounters>1(+0.35) + meds>15(+0.25) + age>65(+0.20) + conditions>7(+0.20) = 1.0
+    # An elderly patient with many conditions, many medications and prior inpatient stays. The
+    # model trained on data/processed/patients.csv scores this patient above the HIGH cutoff.
     payload = {
         **BASE,
         "age": 75,
@@ -217,13 +257,301 @@ def test_admin_users_allowed_for_admin():
 def test_create_user_rejects_invalid_role():
     r = client.post(
         "/api/v1/admin/users",
-        json={"username": "x", "password": "y", "role": "superuser"},
+        json={"username": "x", "password": "a-long-enough-password", "role": "superuser"},
         headers=_bearer("admin", "admin123"),
     )
     assert r.status_code == 400
+
+
+def test_create_user_rejects_short_password():
+    r = client.post(
+        "/api/v1/admin/users",
+        json={"username": "shorty", "password": "abc", "role": "user"},
+        headers=_bearer("admin", "admin123"),
+    )
+    assert r.status_code == 422
 
 
 def test_model_info_reports_random_forest():
     r = client.get("/api/v1/model/info", headers=_bearer("admin", "admin123")).json()
     assert r["model_type"] == "RandomForestClassifier"
     assert r["n_estimators"] == 100
+
+
+# --- The model drives the prediction -------------------------------------------------------
+
+
+def test_predict_returns_the_models_probability(constant_model):
+    constant_model(0.7312)
+    body = client.post("/api/v1/predict", json=BASE, headers=AUTH).json()
+    assert body["readmission_risk"] == 0.7312
+    assert body["predicted_readmission"] is True
+    assert body["risk_level"] == "HIGH"
+    assert body["model_version"] == "test-model"
+
+
+def test_predict_output_changes_when_the_model_changes(constant_model):
+    constant_model(0.9, version="model-a")
+    high = client.post("/api/v1/predict", json=BASE, headers=AUTH).json()
+
+    constant_model(0.05, version="model-b")
+    low = client.post("/api/v1/predict", json=BASE, headers=AUTH).json()
+
+    assert high["readmission_risk"] != low["readmission_risk"]
+    assert (high["risk_level"], low["risk_level"]) == ("HIGH", "LOW")
+    assert high["predicted_readmission"] is True
+    assert low["predicted_readmission"] is False
+    assert high["model_version"] != low["model_version"]
+
+
+def test_predict_risk_band_is_derived_from_the_model_score(constant_model):
+    for probability, expected in [(0.10, "LOW"), (0.45, "MEDIUM"), (0.85, "HIGH")]:
+        constant_model(probability)
+        body = client.post("/api/v1/predict", json=BASE, headers=AUTH).json()
+        assert body["readmission_risk"] == probability
+        assert body["risk_level"] == expected
+
+
+def test_predict_confidence_is_the_chosen_class_probability(constant_model):
+    constant_model(0.2)
+    body = client.post("/api/v1/predict", json=BASE, headers=AUTH).json()
+    assert body["confidence"] == 0.8
+
+
+def test_predict_matches_calling_the_loaded_model_directly():
+    body = client.post("/api/v1/predict", json=BASE, headers=AUTH).json()
+    features = {
+        "age": BASE["age"],
+        "num_conditions": len(BASE["conditions"]),
+        "num_medications": len(BASE["medications"]),
+        "recent_encounters": BASE["recent_encounters"],
+        "gender_encoded": 1,
+    }
+    direct = api._load_model().predict_proba(features)
+    assert body["readmission_risk"] == round(direct, 4)
+
+
+def test_predict_rejects_out_of_range_age():
+    assert (
+        client.post("/api/v1/predict", json={**BASE, "age": 500}, headers=AUTH).status_code == 422
+    )
+
+
+# --- The prediction is persisted to the database ---------------------------------------------
+
+
+def test_prediction_is_written_to_the_database():
+    with session_scope() as session:
+        before = session.scalar(select(func.count(Prediction.id)))
+
+    payload = {**BASE, "patient_id": "AUDIT-001", "institution_id": "dkfz"}
+    body = client.post("/api/v1/predict", json=payload, headers=AUTH).json()
+
+    with session_scope() as session:
+        after = session.scalar(select(func.count(Prediction.id)))
+        row = session.scalars(
+            select(Prediction).where(Prediction.patient_id == "AUDIT-001").order_by(Prediction.id)
+        ).all()[-1]
+
+    assert after == before + 1
+    assert row.institution_id == "dkfz"
+    assert row.risk_level == body["risk_level"]
+    assert round(row.probability, 4) == body["readmission_risk"]
+    assert row.model_version == body["model_version"]
+    assert row.created_at is not None
+
+
+def test_prediction_records_the_calling_identity():
+    client.post(
+        "/api/v1/predict",
+        json={**BASE, "patient_id": "AUDIT-JWT"},
+        headers=_bearer("analyst", "analyst123"),
+    )
+    with session_scope() as session:
+        row = session.scalars(select(Prediction).where(Prediction.patient_id == "AUDIT-JWT")).all()[
+            -1
+        ]
+    assert row.requested_by == "analyst"
+
+
+def test_api_key_caller_is_recorded_without_storing_the_key():
+    client.post("/api/v1/predict", json={**BASE, "patient_id": "AUDIT-KEY"}, headers=AUTH)
+    with session_scope() as session:
+        row = session.scalars(select(Prediction).where(Prediction.patient_id == "AUDIT-KEY")).all()[
+            -1
+        ]
+    assert row.requested_by.startswith("api-key:")
+    assert "dev-key-dkfz" not in row.requested_by
+
+
+def test_predictions_endpoint_returns_recent_rows():
+    client.post("/api/v1/predict", json={**BASE, "patient_id": "AUDIT-LIST"}, headers=AUTH)
+    rows = client.get("/api/v1/predictions?limit=5", headers=_bearer("admin", "admin123")).json()
+    assert isinstance(rows, list)
+    assert len(rows) <= 5
+    assert any(r["patient_id"] == "AUDIT-LIST" for r in rows)
+
+
+def test_predictions_endpoint_requires_a_token():
+    assert client.get("/api/v1/predictions").status_code == 401
+
+
+def test_institutions_count_reflects_stored_predictions():
+    before = {
+        i["id"]: i["predictions_served"]
+        for i in client.get("/api/v1/institutions", headers=AUTH).json()["institutions"]
+    }
+    client.post(
+        "/api/v1/predict",
+        json={**BASE, "patient_id": "AUDIT-EMBL", "institution_id": "embl"},
+        headers=AUTH,
+    )
+    after = {
+        i["id"]: i["predictions_served"]
+        for i in client.get("/api/v1/institutions", headers=AUTH).json()["institutions"]
+    }
+    assert after["embl"] == before["embl"] + 1
+
+
+def test_readiness_probe_reports_the_database():
+    body = client.get("/health/ready").json()
+    assert body["status"] == "ready"
+    assert body["database"] == "up"
+
+
+# --- Authentication ---------------------------------------------------------------------------
+
+
+def test_password_is_stored_hashed_not_in_plain_text():
+    with session_scope() as session:
+        admin = session.scalar(select(User).where(User.username == "admin"))
+    assert admin is not None
+    assert admin.password_hash != "admin123"
+    assert admin.password_hash.startswith("$2b$")
+
+
+def test_expired_token_is_rejected():
+    expired = api.make_token("admin", "admin", ttl_hours=-1)
+    r = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {expired}"})
+    assert r.status_code == 401
+
+
+def test_token_from_another_secret_is_rejected():
+    from jose import jwt
+
+    forged = jwt.encode(
+        {
+            "sub": "admin",
+            "role": "admin",
+            "exp": datetime.now(timezone.utc) + timedelta(hours=1),
+        },
+        "a-different-secret-entirely",
+        algorithm="HS256",
+    )
+    assert (
+        client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {forged}"}).status_code
+        == 401
+    )
+
+
+def test_created_user_can_log_in_and_has_the_given_role():
+    created = client.post(
+        "/api/v1/admin/users",
+        json={"username": "new-analyst", "password": "another-good-password", "role": "user"},
+        headers=_bearer("admin", "admin123"),
+    )
+    assert created.status_code == 201
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"username": "new-analyst", "password": "another-good-password"},
+    ).json()
+    assert login["role"] == "user"
+    assert (
+        client.get(
+            "/api/v1/admin/users", headers=_bearer("new-analyst", "another-good-password")
+        ).status_code
+        == 403
+    )
+
+
+def test_duplicate_username_is_rejected():
+    r = client.post(
+        "/api/v1/admin/users",
+        json={"username": "admin", "password": "another-good-password", "role": "user"},
+        headers=_bearer("admin", "admin123"),
+    )
+    assert r.status_code == 409
+
+
+def test_deleted_user_can_no_longer_log_in():
+    client.post(
+        "/api/v1/admin/users",
+        json={"username": "temp-user", "password": "temp-user-password", "role": "user"},
+        headers=_bearer("admin", "admin123"),
+    )
+    with session_scope() as session:
+        user_id = session.scalar(select(User.id).where(User.username == "temp-user"))
+    assert (
+        client.delete(
+            f"/api/v1/admin/users/{user_id}", headers=_bearer("admin", "admin123")
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/login", json={"username": "temp-user", "password": "temp-user-password"}
+        ).status_code
+        == 401
+    )
+
+
+def test_admin_cannot_delete_their_own_account():
+    with session_scope() as session:
+        admin_id = session.scalar(select(User.id).where(User.username == "admin"))
+    r = client.delete(f"/api/v1/admin/users/{admin_id}", headers=_bearer("admin", "admin123"))
+    assert r.status_code == 400
+
+
+# --- FHIR validation at the boundary ---------------------------------------------------------
+
+
+def test_ingest_rejects_missing_birth_date():
+    records = [{"resourceType": "Patient", "id": "p-1", "gender": "male"}]
+    body = client.post("/api/v1/data/ingest", json=records, headers=AUTH).json()
+    assert body["accepted"] == 0
+    assert body["rejected"] == 1
+    assert any("birthDate" in e for e in body["errors"])
+
+
+def test_ingest_rejects_unknown_gender_code():
+    records = [{"resourceType": "Patient", "id": "p-2", "gender": "M", "birthDate": "1960-01-01"}]
+    body = client.post("/api/v1/data/ingest", json=records, headers=AUTH).json()
+    assert body["rejected"] == 1
+    assert any("gender" in e for e in body["errors"])
+
+
+def test_ingest_rejects_malformed_birth_date():
+    records = [
+        {"resourceType": "Patient", "id": "p-3", "gender": "male", "birthDate": "01/01/1960"}
+    ]
+    body = client.post("/api/v1/data/ingest", json=records, headers=AUTH).json()
+    assert body["rejected"] == 1
+    assert any("not a valid FHIR date" in e for e in body["errors"])
+
+
+def test_ingest_rejects_future_birth_date():
+    future = (datetime.now(timezone.utc) + timedelta(days=365)).date().isoformat()
+    records = [{"resourceType": "Patient", "id": "p-4", "gender": "male", "birthDate": future}]
+    body = client.post("/api/v1/data/ingest", json=records, headers=AUTH).json()
+    assert body["rejected"] == 1
+    assert any("future" in e for e in body["errors"])
+
+
+def test_ingest_accepts_a_mixed_batch_and_reports_both_counts():
+    records = [
+        {"resourceType": "Patient", "id": "good-1", "gender": "female", "birthDate": "1975-04-02"},
+        {"resourceType": "Observation", "id": "bad-1", "gender": "male", "birthDate": "1975-04-02"},
+    ]
+    body = client.post("/api/v1/data/ingest", json=records, headers=AUTH).json()
+    assert (body["accepted"], body["rejected"]) == (1, 1)
+    assert any("resourceType" in e for e in body["errors"])

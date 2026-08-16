@@ -1,6 +1,21 @@
-import pandas as pd
+from datetime import datetime, timedelta, timezone
 
-from src.data import parse_institution_data, preprocess_features, validate_fhir_record
+import pandas as pd
+import pytest
+
+from src.data import (
+    parse_institution_data,
+    preprocess_features,
+    validate_fhir_patient,
+    validate_fhir_record,
+)
+
+VALID_PATIENT = {
+    "resourceType": "Patient",
+    "id": "dkfz-001",
+    "gender": "male",
+    "birthDate": "1960-01-01",
+}
 
 
 def test_preprocess_features_returns_expected_columns():
@@ -99,3 +114,82 @@ def test_parse_institution_data_empty_records():
     df = parse_institution_data("embl", [])
     assert isinstance(df, pd.DataFrame)
     assert len(df) == 0
+
+
+# --- FHIR R4 Patient validation ---------------------------------------------------------------
+
+
+def test_valid_patient_produces_no_errors():
+    assert validate_fhir_patient(VALID_PATIENT) == []
+
+
+@pytest.mark.parametrize("field", ["resourceType", "id", "gender", "birthDate"])
+def test_each_required_field_is_enforced(field):
+    record = {k: v for k, v in VALID_PATIENT.items() if k != field}
+    errors = validate_fhir_patient(record)
+    assert any(f"missing required field '{field}'" == e for e in errors)
+
+
+def test_null_required_field_is_treated_as_missing():
+    errors = validate_fhir_patient({**VALID_PATIENT, "gender": None})
+    assert any("missing required field 'gender'" == e for e in errors)
+
+
+def test_wrong_resource_type_is_rejected():
+    errors = validate_fhir_patient({**VALID_PATIENT, "resourceType": "Observation"})
+    assert any("resourceType must be 'Patient'" in e for e in errors)
+
+
+@pytest.mark.parametrize("bad_id", ["", "has spaces", "under_score", "x" * 65, 12345])
+def test_ids_outside_the_fhir_id_type_are_rejected(bad_id):
+    errors = validate_fhir_patient({**VALID_PATIENT, "id": bad_id})
+    assert any("FHIR id type" in e for e in errors)
+
+
+@pytest.mark.parametrize("gender", ["male", "female", "other", "unknown", "Male"])
+def test_administrative_gender_value_set_is_accepted(gender):
+    assert validate_fhir_patient({**VALID_PATIENT, "gender": gender}) == []
+
+
+@pytest.mark.parametrize("gender", ["M", "f", "man", "", 1])
+def test_codes_outside_the_gender_value_set_are_rejected(gender):
+    errors = validate_fhir_patient({**VALID_PATIENT, "gender": gender})
+    assert any("gender must be one of" in e for e in errors)
+
+
+@pytest.mark.parametrize("birth_date", ["1960", "1960-01", "1960-01-01"])
+def test_all_three_fhir_date_precisions_are_accepted(birth_date):
+    assert validate_fhir_patient({**VALID_PATIENT, "birthDate": birth_date}) == []
+
+
+@pytest.mark.parametrize(
+    "birth_date", ["01/01/1960", "1960-13-01", "1960-02-30", "yesterday", "19600101"]
+)
+def test_malformed_dates_are_rejected(birth_date):
+    errors = validate_fhir_patient({**VALID_PATIENT, "birthDate": birth_date})
+    assert any("not a valid FHIR date" in e for e in errors)
+
+
+def test_future_birth_date_is_rejected():
+    future = (datetime.now(timezone.utc) + timedelta(days=1)).date().isoformat()
+    errors = validate_fhir_patient({**VALID_PATIENT, "birthDate": future})
+    assert any("in the future" in e for e in errors)
+
+
+def test_implausibly_early_birth_date_is_rejected():
+    errors = validate_fhir_patient({**VALID_PATIENT, "birthDate": "1500-01-01"})
+    assert any("implausibly early" in e for e in errors)
+
+
+def test_non_object_records_are_rejected():
+    assert validate_fhir_patient("not a record") == ["record must be a JSON object"]
+
+
+def test_all_problems_are_reported_not_just_the_first():
+    errors = validate_fhir_patient({"resourceType": "Observation", "id": "bad id"})
+    assert len(errors) >= 3
+
+
+def test_validate_fhir_record_is_the_boolean_view_of_the_same_check():
+    assert validate_fhir_record(VALID_PATIENT) is True
+    assert validate_fhir_record({**VALID_PATIENT, "gender": "M"}) is False
