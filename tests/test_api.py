@@ -157,3 +157,73 @@ def test_ingest_invalid_resource_type():
 def test_ingest_missing_api_key_returns_403():
     records = [{"resourceType": "Patient", "id": "x", "gender": "male", "birthDate": "1960-01-01"}]
     assert client.post("/api/v1/data/ingest", json=records).status_code == 403
+
+
+def test_ingest_empty_list_returns_zero_counts():
+    r = client.post("/api/v1/data/ingest", json=[], headers=AUTH).json()
+    assert r == {"accepted": 0, "rejected": 0, "errors": []}
+
+
+def _token(username, password):
+    r = client.post("/api/v1/auth/login", json={"username": username, "password": password})
+    assert r.status_code == 200
+    return r.json()["token"]
+
+
+def _bearer(username, password):
+    return {"Authorization": f"Bearer {_token(username, password)}"}
+
+
+def test_login_success_returns_token_and_role():
+    r = client.post("/api/v1/auth/login", json={"username": "admin", "password": "admin123"}).json()
+    assert r["role"] == "admin"
+    assert r["token"]
+
+
+def test_login_wrong_password_returns_401():
+    r = client.post("/api/v1/auth/login", json={"username": "admin", "password": "wrong"})
+    assert r.status_code == 401
+
+
+def test_me_without_token_returns_401():
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_me_with_invalid_token_returns_401():
+    assert (
+        client.get("/api/v1/auth/me", headers={"Authorization": "Bearer garbage"}).status_code
+        == 401
+    )
+
+
+def test_predict_accepts_jwt_bearer_token():
+    r = client.post("/api/v1/predict", json=BASE, headers=_bearer("analyst", "analyst123"))
+    assert r.status_code == 200
+
+
+def test_admin_users_forbidden_for_non_admin():
+    assert (
+        client.get("/api/v1/admin/users", headers=_bearer("analyst", "analyst123")).status_code
+        == 403
+    )
+
+
+def test_admin_users_allowed_for_admin():
+    r = client.get("/api/v1/admin/users", headers=_bearer("admin", "admin123"))
+    assert r.status_code == 200
+    assert any(u["username"] == "admin" for u in r.json()["users"])
+
+
+def test_create_user_rejects_invalid_role():
+    r = client.post(
+        "/api/v1/admin/users",
+        json={"username": "x", "password": "y", "role": "superuser"},
+        headers=_bearer("admin", "admin123"),
+    )
+    assert r.status_code == 400
+
+
+def test_model_info_reports_random_forest():
+    r = client.get("/api/v1/model/info", headers=_bearer("admin", "admin123")).json()
+    assert r["model_type"] == "RandomForestClassifier"
+    assert r["n_estimators"] == 100

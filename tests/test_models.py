@@ -3,6 +3,7 @@ import tempfile
 
 import numpy as np
 import pandas as pd
+import pytest
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.preprocessing import StandardScaler
 
@@ -45,6 +46,18 @@ def test_train_model_roc_auc_in_valid_range():
 def test_train_model_feature_importance_sums_to_one():
     _, _, metrics = train_model(_sample_df(200))
     assert abs(sum(metrics["feature_importance"].values()) - 1.0) < 1e-6
+
+
+def test_train_model_raises_when_target_missing():
+    df = _sample_df().drop(columns=["readmitted"])
+    with pytest.raises(ValueError, match="Target column"):
+        train_model(df)
+
+
+def test_train_model_raises_when_no_feature_columns():
+    df = pd.DataFrame({"readmitted": [0, 1, 0, 1]})
+    with pytest.raises(ValueError, match="No known feature columns"):
+        train_model(df)
 
 
 def test_predict_risk_returns_float():
