@@ -2,98 +2,183 @@
 
 Each entry records a real choice in the code, the alternative, the reason, and the cost.
 
-## 1. The prediction endpoint is rule-based, with model-backed confidence
+## 1. The prediction endpoint serves the model, and the band comes from the model score
 
-Decision: `POST /api/v1/predict` returns a deterministic weighted-threshold score. The trained
-RandomForest is used only to compute the `confidence` value.
+Decision: `POST /api/v1/predict` calls `predict_proba` on the loaded model and returns that
+probability as `readmission_risk`. It calls `predict` for `predicted_readmission`. The LOW,
+MEDIUM and HIGH band is a cut on the same probability at 0.30 and 0.60.
 
-Alternative: return the model's predicted probability directly.
+Alternative: keep the earlier weighted-threshold rule, which was stable and explainable.
 
-Reason: on the real data the model reaches ROC-AUC 0.63, which is weak. A transparent rule
-produces explainable, stable outputs for a demo and does not change when the model is retrained.
-The rule weights follow the model's measured feature-importance order, so the two are aligned.
+Reason: the project is described as an ML platform. A rule that never changes when the model is
+retrained makes every other part of the system decorative. Serving the model is what makes
+retraining, the registry and the audit trail mean something.
 
-Trade-off: the endpoint is not true ML inference. This is stated plainly in the README and in
-`docs/LIMITATIONS.md`.
+Trade-off: the outputs are now only as good as a ROC-AUC 0.6319 model, and they change when the
+model changes. That is the honest position. The weakness is stated in `docs/LIMITATIONS.md`
+rather than hidden behind a rule.
 
-## 2. Train on the real UCI dataset, keep a synthetic fallback
+## 2. Risk bands are fixed cut points, not quantiles of the training distribution
 
-Decision: the API and scripts train on 101,763 real diabetic patients. A synthetic generator
-remains as a fallback when the CSV is absent.
+Decision: 0.30 and 0.60, as constants in `src/models/__init__.py`.
 
-Alternative: ship only synthetic data, which would let any target metric be claimed.
+Alternative: store quantiles of the training score distribution with the model, so that HIGH
+always means the top decile.
 
-Reason: real data produces an honest, modest metric and exercises a real preprocessing step
-(age-range to midpoint, gender encoding, target mapping).
+Reason: fixed cut points are legible, testable and stable across retrains. Quantile bands would
+have to be persisted with the artefact and would then differ between a local pickle and a
+registry model.
 
-Trade-off: a 1.8 MB CSV is committed so the project runs offline, and the headline metric is
-unimpressive by design.
+Trade-off: the cut points are not tied to any operating requirement, and because the classifier
+is fitted with balanced class weights they are not probabilities of readmission in the
+population.
 
-## 3. Train at startup and cache the model to disk
+## 3. The database is required, and it defaults to SQLite
 
-Decision: `_load_model` loads the pickle if present, otherwise trains from the CSV once and
-saves it.
+Decision: `DATABASE_URL` selects the backend. It defaults to a local SQLite file so a clean
+checkout runs with no services. docker-compose, Kubernetes and CI point it at PostgreSQL, and CI
+runs the whole suite against PostgreSQL 15.
 
-Alternative: require a pre-built artifact or a model registry before the API can start.
+Alternative: require PostgreSQL always, or keep the database optional.
 
-Reason: a clean checkout runs with no external services and no manual training step.
+Reason: an optional database is a database that is never really used. Making it required moves
+users and the audit trail into it for good. Defaulting to SQLite keeps the quick start to three
+commands.
 
-Trade-off: first startup spends several seconds training. The pickle is environment-specific,
-so it is gitignored rather than committed.
+Trade-off: two engines are exercised, so anything engine-specific has to be avoided in the
+models. CI running against PostgreSQL is what stops that drifting.
 
-## 4. Accept either an API key or a JWT
+## 4. A failed audit write fails the request
 
-Decision: `require_auth` accepts an `X-API-Key` header or a `Bearer` JWT.
+Decision: if the prediction row cannot be written, `POST /api/v1/predict` returns 503 and no row
+is left behind.
 
-Alternative: pick one scheme.
+Alternative: return the prediction and log the failure.
 
-Reason: API keys fit server-to-server calls from institutions; JWT fits the browser UI, which
-also needs roles for admin actions.
+Reason: the audit trail is the point. A prediction that was served but not recorded is exactly
+the case an audit trail exists to prevent.
 
-Trade-off: two auth paths to reason about, and the user store is in memory.
+Trade-off: the API's availability is now bounded by the database's. That is the correct coupling
+for this feature, and `GET /health/ready` reports it.
 
-## 5. Keep application state in memory
+## 5. No migration tool yet
 
-Decision: users, training status and the loaded model are module-level globals.
+Decision: tables are created from the SQLAlchemy models with `create_all` at startup.
 
-Alternative: a database-backed user store and a shared cache.
+Alternative: Alembic from the beginning.
 
-Reason: it keeps the demo self-contained and easy to read.
+Reason: there is one schema, no deployed database and no data to migrate. Alembic would add a
+directory of revisions that have never been applied to anything.
 
-Trade-off: state resets on restart and is not shared across workers. This matters because the
-Dockerfile runs four Uvicorn workers, so each worker holds its own users and model. See
-`docs/LIMITATIONS.md`.
+Trade-off: the first schema change against a database holding real rows will need Alembic
+introduced first, with the current schema as the baseline revision. This is written down here so
+it is a decision rather than an oversight.
 
-## 6. Expose Prometheus metrics on a separate in-process port
+## 6. bcrypt directly instead of passlib
 
-Decision: a `prometheus_client` HTTP server starts in a daemon thread on port 8001, and an HTTP
-middleware records request counts and latency.
+Decision: `src/auth` calls the `bcrypt` package.
 
-Alternative: add a `/metrics` route to the main FastAPI app.
+Alternative: `passlib`, which the project previously declared.
 
-Reason: it matches the standard client library and keeps scrape traffic off the API port.
+Reason: passlib 1.7.4 is from 2020 and breaks against current bcrypt releases. Its
+`dummy_verify` raises on modern bcrypt, and its backend detection logs an error on import.
+Calling bcrypt directly removes a dead abstraction layer.
 
-Trade-off: a second port to expose and map. Request metrics are labelled by raw path, which can
-create many time series for id-bearing routes.
+Trade-off: no built-in scheme migration. If the hash scheme ever changes, the upgrade-on-login
+path has to be written by hand.
 
-## 7. Compose for local, Kubernetes and Terraform for the target
+## 7. JWT_SECRET is required with no default
+
+Decision: `src/auth` raises at import if `JWT_SECRET` is unset or shorter than 16 characters.
+
+Alternative: a default with a warning.
+
+Reason: a default secret in the source is a signing key that anyone can read. A process that
+cannot start is a loud failure. A process that starts with a public key is a silent one.
+
+Trade-off: every entry point has to provide it. `make env` generates one into `.env`,
+docker-compose reads that file, and Kubernetes reads it from the Secret.
+
+## 8. The model is logged to MLflow as a pipeline, not as a bare classifier
+
+Decision: `build_inference_pipeline` puts the fitted scaler and the classifier into one
+`sklearn.pipeline.Pipeline`, and that is what is logged and registered.
+
+Alternative: log the classifier and keep the scaler beside it.
+
+Reason: a registry artefact has to carry its own preprocessing. Otherwise loading version 3 and
+scaling with version 2's statistics is a silent, plausible-looking error.
+
+Trade-off: the local pickle still stores the model and scaler separately for backward
+compatibility, so there are two shapes of artefact in the codebase.
+
+## 9. The API can load from the registry, but falls back to a file
+
+Decision: with `MODEL_URI` set, the API loads that version from MLflow. If the registry is
+unreachable it logs a warning and loads `MODEL_OUTPUT_PATH`.
+
+Alternative: fail to start without the registry.
+
+Reason: the registry is the right source of truth in a deployment and the wrong dependency for a
+local demo. The fallback is visible: `GET /api/v1/model/info` reports `model_source`.
+
+Trade-off: a misconfigured registry degrades quietly to a possibly older artefact. The
+`model_source` field and the log line are what make that detectable.
+
+## 10. The processed CSV is a DVC output with cache: false
+
+Decision: `data/raw/diabetes_readmission.csv` and `models/readmission_model.pkl` are cached DVC
+outputs and live in the remote. `data/processed/patients.csv` and `metrics/train_metrics.json`
+are declared with `cache: false`, so they stay in git.
+
+Alternative: DVC-track everything, or DVC-track nothing.
+
+Reason: the 16 MB raw file and the 8 MB pickle do not belong in git. The 1.8 MB processed CSV
+and the metrics JSON do: they are small, readable, diffable, and keeping them in git means a
+clone can train and run the tests without pulling from a remote. DVC still tracks their hashes
+in `dvc.lock` and still reproduces them.
+
+Trade-off: `dvc pull` does not restore the processed CSV. Git does. That has to be explained,
+which is what `docs/data_versioning.md` is for.
+
+## 11. Airflow gets its own image, and does not get DVC
+
+Decision: `airflow/Dockerfile` extends `apache/airflow:2.8.0-python3.11` with scikit-learn and
+MLflow pinned to the API's versions. DVC is not installed and the DAGs do not call it.
+
+Alternative: use the stock Airflow image and let the DVC tasks skip silently, which is what the
+DAGs used to do.
+
+Reason: the stock image has no scikit-learn, so the training DAG could never have worked in it.
+Adding DVC as well drags in a newer fsspec, cryptography and botocore, which breaks several
+bundled Airflow providers. Tasks that silently skip are worse than tasks that do not exist.
+
+Trade-off: the Airflow image has to be built rather than pulled, and data versioning is a
+repository-level operation rather than a scheduled one.
+
+## 12. RBAC grants the API nothing
+
+Decision: the `healthalliance-api` ServiceAccount has no Role and
+`automountServiceAccountToken: false`. The Role and RoleBinding belong to a separate
+`healthalliance-deployer` account that the CI job uses.
+
+Alternative: give the API a Role so there is something to point at.
+
+Reason: the API never calls the Kubernetes API. Least privilege for it is nothing at all.
+Writing a Role it does not need would be RBAC theatre. The deploy job does call the API, so that
+is where a real least-privilege Role belongs, scoped to the verbs the job actually runs.
+
+Trade-off: it is less obviously impressive than a page of rules, and a reviewer has to read the
+comment to see why.
+
+## 13. Compose for local, Kubernetes and Terraform for the target
 
 Decision: `docker-compose.yml` runs the whole stack locally. `k8s/` and `infra/terraform/`
 describe the intended AWS deployment.
 
 Alternative: only provide local compose, or only provide cloud manifests.
 
-Reason: reviewers can run everything locally, while the infra code shows the intended shape.
+Reason: reviewers can run everything locally, while the infra code shows the intended shape. The
+manifests are now validated in CI by kubeconform, so they are known to be well formed.
 
-Trade-off: the cloud path is not exercised by CI and is unverified in this repository.
-
-## 8. Persist the scaler with the model
-
-Decision: `save_model` pickles the fitted `StandardScaler` together with the classifier, and
-inference transforms input with that same scaler.
-
-Alternative: refit scaling at inference or skip scaling.
-
-Reason: inference must use the exact statistics seen during training.
-
-Trade-off: pickled scikit-learn objects are sensitive to the library version used to write them.
+Trade-off: validated is not deployed. The Terraform is still unexercised.

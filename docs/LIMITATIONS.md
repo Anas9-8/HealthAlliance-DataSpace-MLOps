@@ -1,67 +1,99 @@
 # Limitations and Known Issues
 
-This is an honest list of what the project does not do and where it is simplified. It is written
-so a reviewer does not have to discover these by reading the code.
+An honest list of what the project does not do and where it is simplified. It is written so a
+reviewer does not have to discover these by reading the code. Numbers trace to
+`docs/VERIFIED_FACTS.md`.
 
 ## Modelling
 
-- The prediction endpoint is rule-based. It does not return the RandomForest probability. The
-  model only produces the `confidence` field. See `docs/DESIGN_DECISIONS.md`.
-- Model performance is modest. ROC-AUC is 0.63 on real data with five coarse features. This is
-  realistic for 30-day readmission but not strong enough for clinical use.
-- There is no probability calibration and no evaluation beyond ROC-AUC. No PR-AUC, no confusion
-  matrix at a chosen threshold, no cross-validation.
+- The model is weak. ROC-AUC is 0.6319 and PR-AUC is 0.1880 on real data with five coarse
+  features. At the default decision threshold it recalls 47 percent of readmissions at 17
+  percent precision. That is realistic for 30-day readmission from these five features. It is
+  nowhere near good enough for clinical use.
+- The predicted probabilities are not calibrated. The classifier is fitted with
+  `class_weight="balanced"`, so its scores are shifted away from the 11.16 percent base rate.
+  A score of 0.60 does not mean a 60 percent chance of readmission.
+- The LOW, MEDIUM and HIGH cut points at 0.30 and 0.60 are chosen, not derived from an
+  operating requirement. There is no cost model behind them.
+- There is no cross-validation, no hyperparameter search and no drift detection.
+- Feature engineering is minimal. Diagnoses are counted, not coded. There is no time dimension.
 
-## State and persistence
+## Data
 
-- Users, sessions and training status live in memory. They reset on restart.
-- The state is not shared across workers. The Dockerfile runs four Uvicorn workers, so each
-  worker has its own user list and its own model. The docker-compose command runs a single
-  worker, so this only bites in the container image as written.
-- Passwords are compared in plain text. `passlib` and `bcrypt` are installed but not used.
-- Demo credentials (`admin`/`admin123`, `analyst`/`analyst123`) and the default `JWT_SECRET`
-  are in the source. They must be overridden by environment variables before any real exposure.
+- The dataset is US hospital data from 1999 to 2008. The project is framed around three German
+  institutions. The data is a stand-in, not their data.
+- No real institution feed exists. The ingestion DAG generates synthetic FHIR records.
+- FHIR validation covers `resourceType`, `id`, `gender` and `birthDate` only. It does not
+  validate extensions, contained resources, identifiers, names, addresses or any other element,
+  and it is not a conformance check against a StructureDefinition.
 
-## Data layer
+## Persistence and state
 
-- The API does not connect to a database. `DATABASE_URL` is defined and a PostgreSQL service
-  runs in compose, but no code in `src` opens a connection. `sqlalchemy` and `psycopg2` are
-  present largely because MLflow and the intended DB layer depend on them.
-- DVC is referenced in the README, the `.gitignore` and the Airflow DAGs, but it is not
-  configured. There is no `.dvc` directory and no file is DVC-tracked. The DAG calls to
-  `dvc push` and `dvc pull` are guarded and skip silently when DVC is absent.
+- Users and the prediction audit trail are in the database. Training status and the loaded
+  model are still per process, so with the Dockerfile's 4 Uvicorn workers each worker reports
+  its own retrain status.
+- `POST /api/v1/admin/retrain` trains inside the API process. That is acceptable for a demo and
+  wrong for anything larger. Training belongs in the Airflow DAG, which does it properly.
+- There is no schema migration tool. Tables are created from the SQLAlchemy models at startup.
+  See `docs/DESIGN_DECISIONS.md` for why, and what would have to change first.
+- The audit trail is append only by convention. Nothing in the database enforces it.
 
-## Pipelines and infrastructure
+## Data versioning
 
-- The Airflow DAGs operate on synthetic or simulated records, not live institution feeds. They
-  are not scheduled or run as part of this repository.
-- The Kubernetes manifests and Terraform files are not applied or validated in CI. There is no
-  real AWS deployment, no VPN, and no uptime to report. Treat them as intended design.
+- The default DVC remote is a local directory, `.dvc-storage`, which is machine local and not
+  committed. Cloning the repository on another machine gives an empty remote until you point
+  DVC at MinIO or S3. See `docs/data_versioning.md`.
+- The `fetch` stage downloads from the UCI archive, so `dvc repro` from a clean state needs
+  network access.
+- `data/processed/patients.csv` is a DVC output with `cache: false`, so `dvc pull` does not
+  restore it. Git does.
+
+## Pipelines
+
+- The Airflow deployment is `standalone` with a SQLite backend and the SequentialExecutor. That
+  is a development topology. It is not how Airflow should run anywhere real.
+- The DAGs have been run manually with `airflow dags test`. Nothing has run on its schedule
+  over time, so there is no run history to point at beyond those runs.
+- DVC is deliberately not installed in the Airflow image and the DAGs do not call it. Data
+  versioning happens at the repository level with `dvc repro`.
+
+## Infrastructure
+
+- The Kubernetes manifests are validated against the upstream schemas. They have never been
+  applied to a cluster. There is no deployment, no VPN, no live URL and no uptime.
+- The Terraform files have not been applied and are not validated in CI.
 - The GDPR and HIPAA documents under `docs/` describe intended handling. They are not an audit
   and no certification exists.
+- The Dockerfile base image is not pinned to a digest.
 
-## Declared but unused dependencies
+## Security
 
-- `bentoml`, `fhir.resources`, `fhirclient` and `kubernetes` were listed in `requirements.txt`
-  but are not imported anywhere. They have been removed during the audit to shrink the install.
+- The demo credentials `admin` and `analyst` are still seeded by default in development. They
+  are refused when `APP_ENV=production`, but a deployment that forgets to set `APP_ENV` will
+  get them.
+- API keys are compared against a list from the environment. There is no key rotation, no
+  per-key scope and no rate limiting.
+- There is no HTTPS termination in the compose setup, no audit log of authentication events,
+  and no account lockout after repeated failures.
 
 ## Presentation and scope
 
-- The institution patient counts (DKFZ 500, UKHD 700, EMBL 300) are hardcoded placeholders in
-  the API. They are not derived from the dataset.
 - The exploratory notebook uses the synthetic generator and needs `matplotlib` and `seaborn`,
-  which are pulled in transitively but are not part of the core intent.
+  which arrive transitively and are not declared.
 - The frontend has no automated tests.
+- `dvc` had to be moved from 3.30.0 to 3.67.1 because 3.30.0 no longer runs against current
+  releases of its own dependencies. `botocore` is pinned to keep `dvc-s3` and `boto3` in
+  agreement.
 
 ## What I would build next, and why
 
-1. Wire the model into the prediction path, or replace it with a stronger, calibrated model, and
-   add proper evaluation. Right now the headline "ML platform" serves a rule, which is the single
-   biggest gap between the claim and the code.
-2. Move users and sessions into PostgreSQL and hash passwords. This turns the demo auth into
-   something defensible and makes multi-worker deployment correct.
-3. Make the API actually use the database and make `GET /health` verify its dependencies, so the
-   health signal means something.
-4. Either configure DVC properly or drop the claim, so the data-versioning story matches reality.
-5. Validate the infrastructure in CI: lint and `kubeconform` the manifests, and run
-   `terraform validate` and `plan`, so the cloud code is known to be correct.
+1. Calibrate the model, or replace the five features with something that can actually
+   discriminate. The serving path is now honest, so the next gain has to come from modelling.
+2. Move retraining out of the API process entirely and have the API load only from the MLflow
+   registry, with the registry as the single source of truth for what is being served.
+3. Add Alembic once there is a database that outlives a `create_all`, and treat the schema as
+   an artefact.
+4. Run Airflow on a real executor with PostgreSQL behind it, and let the DAGs run on schedule
+   long enough to have history.
+5. Apply the infrastructure once, to a throwaway cluster, so the manifests move from validated
+   to exercised.
