@@ -1,0 +1,25 @@
+{
+  "confusion_matrix": [
+    [
+      13014,
+      5068
+    ],
+    [
+      1209,
+      1062
+    ]
+  ],
+  "f1": 0.2528,
+  "importance_age": 0.1361254847231065,
+  "importance_gender_encoded": 0.03138716430407274,
+  "importance_num_conditions": 0.13078355796912547,
+  "importance_num_medications": 0.2473793214004997,
+  "importance_recent_encounters": 0.45432447160319556,
+  "n_test": 20353.0,
+  "n_train": 81410.0,
+  "positive_rate": 0.1116,
+  "pr_auc": 0.188,
+  "precision": 0.1732,
+  "recall": 0.4676,
+  "roc_auc": 0.6319
+}

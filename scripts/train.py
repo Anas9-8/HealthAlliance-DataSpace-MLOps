@@ -1,4 +1,14 @@
-"""Train the readmission model from a CSV or synthetic data, with optional MLflow logging."""
+"""Train the readmission model.
+
+With an MLflow tracking URI available the run goes through ``src.pipelines``, which logs the
+parameters, metrics, classification report, feature importances and the serialised model, and
+registers a new model version. Without one the script still trains, writes the model artefact
+and writes metrics/train_metrics.json, so `dvc repro` does not need a tracking server.
+
+    python scripts/train.py --data data/processed/patients.csv
+    MLFLOW_TRACKING_URI=http://localhost:5050 python scripts/train.py \
+        --data data/processed/patients.csv
+"""
 
 import argparse
 import logging
@@ -7,13 +17,18 @@ import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from src.data import generate_training_data, load_patient_data, preprocess_features  # noqa: E402
-from src.models import save_model, train_model  # noqa: E402
+from src.data import (  # noqa: E402
+    generate_training_data,
+    load_patient_data,
+    preprocess_features,
+)
+from src.models import save_model, train_model, write_metrics_file  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("train")
 
 DEFAULT_MODEL_PATH = os.getenv("MODEL_OUTPUT_PATH", "models/readmission_model.pkl")
+DEFAULT_METRICS_PATH = os.getenv("METRICS_OUTPUT_PATH", "metrics/train_metrics.json")
 DEFAULT_SYNTHETIC = 1000
 
 
@@ -38,20 +53,16 @@ def load_csv(path):
     return features
 
 
-def _log_to_mlflow(model, metrics, n_samples, mlflow_uri):
-    import mlflow
-    import mlflow.sklearn
-
-    mlflow.set_tracking_uri(mlflow_uri)
-    mlflow.set_experiment(os.getenv("MLFLOW_EXPERIMENT_NAME", "healthalliance-readmission"))
-    with mlflow.start_run():
-        mlflow.log_params(
-            {"model_type": "RandomForestClassifier", "n_estimators": 100, "n_samples": n_samples}
-        )
-        mlflow.log_metric("roc_auc", metrics["roc_auc"])
-        for feat, imp in metrics["feature_importance"].items():
-            mlflow.log_metric(f"importance_{feat}", imp)
-        mlflow.sklearn.log_model(model, artifact_path="model")
+def _report(metrics):
+    logger.info("ROC-AUC: %.4f  PR-AUC: %.4f", metrics["roc_auc"], metrics["pr_auc"])
+    logger.info(
+        "precision: %.4f  recall: %.4f  f1: %.4f",
+        metrics["precision"],
+        metrics["recall"],
+        metrics["f1"],
+    )
+    for feat, imp in sorted(metrics["feature_importance"].items(), key=lambda x: -x[1]):
+        logger.info("  %-25s %.4f", feat, imp)
 
 
 def main():
@@ -60,8 +71,34 @@ def main():
         "--data", default=None, help="Patient CSV file (omit to use synthetic data)"
     )
     parser.add_argument("--output", default=DEFAULT_MODEL_PATH)
+    parser.add_argument("--metrics", default=DEFAULT_METRICS_PATH)
     parser.add_argument("--n-synthetic", type=int, default=DEFAULT_SYNTHETIC)
+    parser.add_argument(
+        "--mlflow-uri",
+        default=os.getenv("MLFLOW_TRACKING_URI"),
+        help="MLflow tracking URI. Defaults to $MLFLOW_TRACKING_URI. Omit to train without it.",
+    )
+    parser.add_argument(
+        "--no-register",
+        action="store_true",
+        help="Log the run but do not create a new registered model version.",
+    )
     args = parser.parse_args()
+
+    if args.data and args.mlflow_uri:
+        os.environ["MODEL_OUTPUT_PATH"] = args.output
+        os.environ["METRICS_OUTPUT_PATH"] = args.metrics
+        from src.pipelines import run_training_pipeline
+
+        result = run_training_pipeline(
+            args.data, register=not args.no_register, tracking_uri=args.mlflow_uri
+        )
+        _report(result.metrics)
+        logger.info("MLflow run %s at %s", result.run_id, args.mlflow_uri)
+        if result.model_version:
+            logger.info("Registered %s version %s", result.registered_model, result.model_version)
+        logger.info("Model saved to %s", args.output)
+        return
 
     if args.data:
         logger.info("Loading data from %s", args.data)
@@ -75,22 +112,14 @@ def main():
     )
 
     model, scaler, metrics = train_model(df)
-    logger.info("ROC-AUC: %.4f", metrics["roc_auc"])
-    for feat, imp in sorted(metrics["feature_importance"].items(), key=lambda x: -x[1]):
-        logger.info("  %-25s %.4f", feat, imp)
+    _report(metrics)
 
-    os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
     save_model(model, scaler, args.output)
     logger.info("Model saved to %s", args.output)
 
-    mlflow_uri = os.getenv("MLFLOW_TRACKING_URI")
-    if mlflow_uri:
-        # MLflow logging is best effort so a training run still succeeds when the server is down.
-        try:
-            _log_to_mlflow(model, metrics, len(df), mlflow_uri)
-            logger.info("Logged to MLflow at %s", mlflow_uri)
-        except Exception as exc:  # noqa: BLE001 - optional side channel, must not fail training
-            logger.warning("MLflow logging skipped: %s", exc)
+    logger.info("Metrics written to %s", write_metrics_file(metrics, args.metrics))
+    if not args.mlflow_uri:
+        logger.info("No MLflow tracking URI given, so this run was not logged to MLflow.")
 
 
 if __name__ == "__main__":

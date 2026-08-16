@@ -1,0 +1,58 @@
+schema: '2.0'
+stages:
+  fetch:
+    cmd: python scripts/prepare_data.py fetch
+    deps:
+    - path: scripts/prepare_data.py
+      hash: md5
+      md5: c99c9096fb4c98d24976ecb496fc6b1d
+      size: 4217
+    outs:
+    - path: data/raw/diabetes_readmission.csv
+      hash: md5
+      md5: 33411fa1536aaaadb24c0c1f2a8598b9
+      size: 16246860
+  prepare:
+    cmd: python scripts/prepare_data.py process
+    deps:
+    - path: data/raw/diabetes_readmission.csv
+      hash: md5
+      md5: 33411fa1536aaaadb24c0c1f2a8598b9
+      size: 16246860
+    - path: scripts/prepare_data.py
+      hash: md5
+      md5: c99c9096fb4c98d24976ecb496fc6b1d
+      size: 4217
+    outs:
+    - path: data/processed/patients.csv
+      hash: md5
+      md5: 960dd728059047c34c2affb9ad3b058b
+      size: 1819092
+  train:
+    cmd: python scripts/train.py --data data/processed/patients.csv
+    deps:
+    - path: data/processed/patients.csv
+      hash: md5
+      md5: 960dd728059047c34c2affb9ad3b058b
+      size: 1819092
+    - path: scripts/train.py
+      hash: md5
+      md5: 9970cb366e3d438bdb78cd8e8347f9c4
+      size: 4724
+    - path: src/data/__init__.py
+      hash: md5
+      md5: 0c7de4b2181a751e2893469e2802ec15
+      size: 5637
+    - path: src/models/__init__.py
+      hash: md5
+      md5: 2b9f117d51649a1d865eb8d824dc4727
+      size: 8587
+    outs:
+    - path: metrics/train_metrics.json
+      hash: md5
+      md5: 8d16419380fccd1c59642df8ec7d738f
+      size: 523
+    - path: models/readmission_model.pkl
+      hash: md5
+      md5: 55aaf86ced6860e09d012b8966b7b4e3
+      size: 8831195

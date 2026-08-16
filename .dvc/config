@@ -1,0 +1,8 @@
+[core]
+    remote = localstore
+    autostage = true
+['remote "localstore"']
+    url = ../.dvc-storage
+['remote "minio"']
+    url = s3://healthalliance-dvc
+    endpointurl = http://localhost:9000

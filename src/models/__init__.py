@@ -1,6 +1,7 @@
 """Model training, inference and serialization for readmission risk."""
 
 import hashlib
+import json
 import logging
 import os
 import pickle
@@ -204,3 +205,31 @@ def load_risk_model_from_registry(model_uri: str, tracking_uri: str | None = Non
         source="mlflow-registry",
         roc_auc=None,
     )
+
+
+def scalar_metrics(metrics: dict[str, Any]) -> dict[str, float]:
+    """The numeric part of a metrics dict, flattened so MLflow and DVC can both read it."""
+    flat = {
+        key: float(metrics[key])
+        for key in ("roc_auc", "pr_auc", "precision", "recall", "f1", "positive_rate")
+        if key in metrics
+    }
+    flat.update(
+        {
+            f"importance_{name}": float(value)
+            for name, value in metrics["feature_importance"].items()
+        }
+    )
+    flat["n_train"] = float(metrics["n_train"])
+    flat["n_test"] = float(metrics["n_test"])
+    return flat
+
+
+def write_metrics_file(metrics: dict[str, Any], path: str) -> str:
+    """Write the scalar metrics to JSON so `dvc metrics show` can read them."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    payload: dict[str, Any] = dict(scalar_metrics(metrics))
+    payload["confusion_matrix"] = metrics["confusion_matrix"]
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2, sort_keys=True)
+    return path

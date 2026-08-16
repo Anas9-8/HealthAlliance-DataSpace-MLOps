@@ -54,9 +54,10 @@ data:
 train:
 	.venv/bin/python scripts/train.py --data data/processed/patients.csv
 
-# Reproduce the whole data and training pipeline through DVC.
+# Reproduce the whole data and training pipeline through DVC. The venv goes on PATH so the
+# `python` inside each stage command is the project interpreter.
 dvc-repro:
-	.venv/bin/dvc repro
+	PATH="$(CURDIR)/.venv/bin:$$PATH" .venv/bin/dvc repro
 
 # Validate every Kubernetes manifest against the upstream schemas.
 k8s-validate:

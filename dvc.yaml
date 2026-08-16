@@ -1,0 +1,33 @@
+stages:
+  fetch:
+    # Downloads the 16 MB UCI source file. This is the only stage that needs the network.
+    cmd: python scripts/prepare_data.py fetch
+    deps:
+      - scripts/prepare_data.py
+    outs:
+      - data/raw/diabetes_readmission.csv
+
+  prepare:
+    cmd: python scripts/prepare_data.py process
+    deps:
+      - scripts/prepare_data.py
+      - data/raw/diabetes_readmission.csv
+    outs:
+      # cache: false keeps this small, human-readable file in git rather than in the DVC
+      # remote, so a clone can train without pulling anything. DVC still tracks its hash in
+      # dvc.lock and still reproduces it.
+      - data/processed/patients.csv:
+          cache: false
+
+  train:
+    cmd: python scripts/train.py --data data/processed/patients.csv
+    deps:
+      - scripts/train.py
+      - src/data/__init__.py
+      - src/models/__init__.py
+      - data/processed/patients.csv
+    outs:
+      - models/readmission_model.pkl
+    metrics:
+      - metrics/train_metrics.json:
+          cache: false

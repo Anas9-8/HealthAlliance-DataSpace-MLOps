@@ -6,8 +6,9 @@ scipy==1.11.1
 
 # MLOps Tools
 mlflow==2.8.0
-dvc==3.30.0
-dvc-s3==2.23.0
+# dvc 3.30 does not run on current pathspec/dvc-objects releases. 3.67 does.
+dvc==3.67.1
+dvc-s3==3.3.0
 
 # API Development
 fastapi==0.104.1
@@ -20,12 +21,17 @@ python-multipart==0.0.6
 # Monitoring
 prometheus-client==0.19.0
 
-# Cloud and Infrastructure (boto3 is used by the Airflow ingestion DAG)
-boto3==1.29.7
+# Cloud and Infrastructure. boto3 is used by the Airflow ingestion DAG. botocore is pinned
+# because dvc-s3 pulls aiobotocore, which constrains it to a narrow range.
+boto3==1.43.56
+botocore==1.43.56
 
 # Database
 psycopg2-binary==2.9.9
 sqlalchemy==2.0.23
+
+# Data preparation (scripts/prepare_data.py downloads the UCI source dataset)
+ucimlrepo==0.0.7
 
 # Utilities
 python-dotenv==1.0.0
