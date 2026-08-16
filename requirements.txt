@@ -17,19 +17,11 @@ python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
 python-multipart==0.0.6
 
-# FHIR and Healthcare
-fhir.resources==7.1.0
-fhirclient==4.1.0
-
-# Model Serving
-bentoml==1.1.9
-
 # Monitoring
 prometheus-client==0.19.0
 
-# Cloud and Infrastructure
+# Cloud and Infrastructure (boto3 is used by the Airflow ingestion DAG)
 boto3==1.29.7
-kubernetes==28.1.0
 
 # Database
 psycopg2-binary==2.9.9
