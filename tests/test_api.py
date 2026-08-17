@@ -547,7 +547,53 @@ def test_ingest_rejects_malformed_birth_date():
     ]
     body = client.post("/api/v1/data/ingest", json=records, headers=AUTH).json()
     assert body["rejected"] == 1
-    assert any("not a valid FHIR date" in e for e in body["errors"])
+    assert any("birthDate" in e for e in body["errors"])
+
+
+def test_ingest_rejects_an_element_the_patient_resource_does_not_define():
+    records = [
+        {
+            "resourceType": "Patient",
+            "id": "p-5",
+            "gender": "male",
+            "birthDate": "1960-01-01",
+            "bloodType": "O+",
+        }
+    ]
+    body = client.post("/api/v1/data/ingest", json=records, headers=AUTH).json()
+    assert body["rejected"] == 1
+    assert any("bloodType" in e and "Extra inputs are not permitted" in e for e in body["errors"])
+
+
+def test_ingest_rejects_a_wrongly_shaped_nested_element():
+    records = [
+        {
+            "resourceType": "Patient",
+            "id": "p-6",
+            "gender": "male",
+            "birthDate": "1960-01-01",
+            "name": [{"family": 5}],
+        }
+    ]
+    body = client.post("/api/v1/data/ingest", json=records, headers=AUTH).json()
+    assert body["rejected"] == 1
+    assert any("name.0.family" in e for e in body["errors"])
+
+
+def test_ingest_accepts_a_fuller_but_valid_patient():
+    records = [
+        {
+            "resourceType": "Patient",
+            "id": "p-7",
+            "gender": "female",
+            "birthDate": "1982-03-04",
+            "active": True,
+            "name": [{"family": "Doe", "given": ["Jane"]}],
+            "telecom": [{"system": "email", "value": "jane@example.org"}],
+        }
+    ]
+    body = client.post("/api/v1/data/ingest", json=records, headers=AUTH).json()
+    assert (body["accepted"], body["rejected"]) == (1, 0)
 
 
 def test_ingest_rejects_future_birth_date():

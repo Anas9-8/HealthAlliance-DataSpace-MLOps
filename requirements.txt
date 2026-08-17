@@ -13,7 +13,8 @@ dvc-s3==3.3.0
 # API Development
 fastapi==0.104.1
 uvicorn[standard]==0.24.0
-pydantic==2.5.0
+# pydantic is pinned above 2.5 because fhir.resources 8 needs a newer pydantic-core.
+pydantic==2.13.4
 python-jose[cryptography]==3.3.0
 bcrypt==5.0.0
 python-multipart==0.0.6
@@ -32,6 +33,10 @@ sqlalchemy==2.0.23
 
 # Data preparation (scripts/prepare_data.py downloads the UCI source dataset)
 ucimlrepo==0.0.7
+
+# FHIR R4B resource models, generated from the published StructureDefinitions. Used by
+# src/data to validate incoming Patient resources structurally.
+fhir.resources==8.0.0
 
 # Utilities
 python-dotenv==1.0.0

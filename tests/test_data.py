@@ -4,10 +4,12 @@ import pandas as pd
 import pytest
 
 from src.data import (
+    FHIR_RELEASE,
     parse_institution_data,
     preprocess_features,
     validate_fhir_patient,
     validate_fhir_record,
+    validate_fhir_structure,
 )
 
 VALID_PATIENT = {
@@ -123,16 +125,26 @@ def test_valid_patient_produces_no_errors():
     assert validate_fhir_patient(VALID_PATIENT) == []
 
 
-@pytest.mark.parametrize("field", ["resourceType", "id", "gender", "birthDate"])
-def test_each_required_field_is_enforced(field):
+@pytest.mark.parametrize("field", ["id", "gender", "birthDate"])
+def test_each_profile_required_field_is_enforced(field):
+    """These elements are optional in FHIR. The ingestion profile requires them."""
     record = {k: v for k, v in VALID_PATIENT.items() if k != field}
     errors = validate_fhir_patient(record)
-    assert any(f"missing required field '{field}'" == e for e in errors)
+    assert any(f"profile: '{field}' is required for ingestion" == e for e in errors)
+
+
+def test_a_bare_patient_is_structurally_conformant_but_not_ingestable():
+    """R4B Patient has no required elements, so the two layers must disagree here."""
+    bare = {"resourceType": "Patient"}
+    assert validate_fhir_structure(bare) == []
+    errors = validate_fhir_patient(bare)
+    assert len(errors) == 3
+    assert all(e.startswith("profile:") for e in errors)
 
 
 def test_null_required_field_is_treated_as_missing():
     errors = validate_fhir_patient({**VALID_PATIENT, "gender": None})
-    assert any("missing required field 'gender'" == e for e in errors)
+    assert any("profile: 'gender' is required for ingestion" == e for e in errors)
 
 
 def test_wrong_resource_type_is_rejected():
@@ -143,7 +155,7 @@ def test_wrong_resource_type_is_rejected():
 @pytest.mark.parametrize("bad_id", ["", "has spaces", "under_score", "x" * 65, 12345])
 def test_ids_outside_the_fhir_id_type_are_rejected(bad_id):
     errors = validate_fhir_patient({**VALID_PATIENT, "id": bad_id})
-    assert any("FHIR id type" in e for e in errors)
+    assert any("'id'" in e for e in errors), errors
 
 
 @pytest.mark.parametrize("gender", ["male", "female", "other", "unknown", "Male"])
@@ -151,10 +163,15 @@ def test_administrative_gender_value_set_is_accepted(gender):
     assert validate_fhir_patient({**VALID_PATIENT, "gender": gender}) == []
 
 
-@pytest.mark.parametrize("gender", ["M", "f", "man", "", 1])
+@pytest.mark.parametrize("gender", ["M", "f", "man", ""])
 def test_codes_outside_the_gender_value_set_are_rejected(gender):
     errors = validate_fhir_patient({**VALID_PATIENT, "gender": gender})
-    assert any("gender must be one of" in e for e in errors)
+    assert any("'gender'" in e for e in errors), errors
+
+
+def test_gender_of_the_wrong_type_is_caught_structurally():
+    errors = validate_fhir_patient({**VALID_PATIENT, "gender": 1})
+    assert errors == ["element 'gender': Input should be a valid string"]
 
 
 @pytest.mark.parametrize("birth_date", ["1960", "1960-01", "1960-01-01"])
@@ -167,7 +184,7 @@ def test_all_three_fhir_date_precisions_are_accepted(birth_date):
 )
 def test_malformed_dates_are_rejected(birth_date):
     errors = validate_fhir_patient({**VALID_PATIENT, "birthDate": birth_date})
-    assert any("not a valid FHIR date" in e for e in errors)
+    assert any("'birthDate'" in e for e in errors), errors
 
 
 def test_future_birth_date_is_rejected():
@@ -185,9 +202,35 @@ def test_non_object_records_are_rejected():
     assert validate_fhir_patient("not a record") == ["record must be a JSON object"]
 
 
-def test_all_problems_are_reported_not_just_the_first():
-    errors = validate_fhir_patient({"resourceType": "Observation", "id": "bad id"})
-    assert len(errors) >= 3
+def test_every_structural_problem_is_reported_not_just_the_first():
+    errors = validate_fhir_patient(
+        {"resourceType": "Patient", "id": "bad id", "gender": 1, "name": "Smith"}
+    )
+    assert len(errors) >= 3, errors
+    assert all(e.startswith("element ") for e in errors)
+
+
+def test_every_profile_problem_is_reported_not_just_the_first():
+    errors = validate_fhir_patient({"resourceType": "Patient"})
+    assert len(errors) == 3, errors
+
+
+def test_structural_failure_short_circuits_the_later_layers():
+    """A resource whose types are already wrong is not worth profile checking."""
+    errors = validate_fhir_patient({"resourceType": "Patient", "gender": 1})
+    assert errors == ["element 'gender': Input should be a valid string"]
+    assert not any("profile:" in e for e in errors)
+
+
+def test_id_longer_than_the_fhir_bound_is_rejected():
+    """The generated model checks the id character class but not its 64 character bound."""
+    errors = validate_fhir_patient({**VALID_PATIENT, "id": "x" * 65})
+    assert any("at most 64 characters" in e for e in errors), errors
+    assert validate_fhir_patient({**VALID_PATIENT, "id": "x" * 64}) == []
+
+
+def test_the_validated_release_is_recorded():
+    assert FHIR_RELEASE == "R4B"
 
 
 def test_validate_fhir_record_is_the_boolean_view_of_the_same_check():
