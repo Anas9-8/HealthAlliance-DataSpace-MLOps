@@ -121,10 +121,10 @@ resource "aws_iam_role_policy" "alb_controller" {
 
 # ── 6. ACM certificate — conditional on var.domain_name being set ─────────────
 resource "aws_acm_certificate" "app" {
-  count             = var.domain_name != "" ? 1 : 0
-  domain_name       = var.domain_name
+  count                     = var.domain_name != "" ? 1 : 0
+  domain_name               = var.domain_name
   subject_alternative_names = ["*.${var.domain_name}"]
-  validation_method = "DNS"
+  validation_method         = "DNS"
 
   # Allows replacement certificate to be created before the old one is destroyed,
   # preventing downtime during certificate renewal.

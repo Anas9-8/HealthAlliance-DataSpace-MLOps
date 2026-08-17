@@ -78,6 +78,30 @@ jobs:
     - name: Validate every manifest
       run: scripts/validate_k8s.sh
 
+  terraform:
+    name: Validate Terraform
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: 1.9.8
+        terraform_wrapper: false
+
+    - name: Set up tflint
+      uses: terraform-linters/setup-tflint@v4
+      with:
+        tflint_version: latest
+
+    # No AWS credentials are used. init runs without a backend and validate works offline.
+    # terraform plan is not run here: the AWS provider authenticates before it can refresh,
+    # so a plan needs real credentials. See docs/LIMITATIONS.md.
+    - name: Format, validate and lint
+      run: scripts/validate_terraform.sh
+
   dag-integrity:
     name: Airflow DAG integrity
     runs-on: ubuntu-latest
@@ -124,7 +148,7 @@ jobs:
   build:
     name: Build and Push Docker Image
     runs-on: ubuntu-latest
-    needs: [test, manifests, dag-integrity, aws-configured]
+    needs: [test, manifests, dag-integrity, terraform, aws-configured]
     if: github.ref == 'refs/heads/main' && needs.aws-configured.outputs.available == 'true'
 
     steps:

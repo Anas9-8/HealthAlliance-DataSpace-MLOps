@@ -26,7 +26,9 @@ resource "aws_db_instance" "main" {
   db_subnet_group_name   = aws_db_subnet_group.main.name
   vpc_security_group_ids = [aws_security_group.database.id]
 
-  multi_az            = false  # dev environment; set true for production
+  # Single AZ while demo_mode is on, which is what keeps the demo cheap. Set demo_mode to
+  # false for a standby replica in a second availability zone.
+  multi_az            = !var.demo_mode
   publicly_accessible = false
   skip_final_snapshot = true
 

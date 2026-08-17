@@ -1,4 +1,4 @@
-.PHONY: setup env test test-postgres lint format run up down data train dvc-repro k8s-validate ci-lint clean
+.PHONY: setup env test test-postgres lint format run up down data train dvc-repro k8s-validate tf-validate ci-lint clean
 
 # Create a virtual environment and install dependencies.
 setup: env
@@ -62,6 +62,10 @@ dvc-repro:
 # Validate every Kubernetes manifest against the upstream schemas.
 k8s-validate:
 	scripts/validate_k8s.sh
+
+# Format-check, validate and lint the Terraform. Never talks to AWS.
+tf-validate:
+	scripts/validate_terraform.sh
 
 # Lint the GitHub Actions workflows, including shellcheck over every run block.
 ci-lint:

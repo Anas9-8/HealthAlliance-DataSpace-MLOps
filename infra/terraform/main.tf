@@ -14,12 +14,17 @@ terraform {
       source  = "hashicorp/tls"
       version = "~> 4.0"
     }
+    # Required by data "archive_file" in lambda.tf, which packages the FHIR processor.
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.0"
+    }
   }
 }
 
 provider "aws" {
   region = "eu-central-1"
-  
+
   default_tags {
     tags = {
       Project     = "HealthAlliance-DataSpace-MLOps"

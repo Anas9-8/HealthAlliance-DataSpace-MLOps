@@ -4,9 +4,13 @@
 #
 # Usage:
 #   1. Set on_premise_public_ip to the static IP of your on-premise VPN device
-#   2. Set on_premise_cidr to the private CIDR of the on-premise network
+#   2. Set on_premise_bgp_asn to the ASN that device advertises
 #   3. Configure the on-premise router with the aws_vpn_connection tunnel details
 #   4. Update DVC remote and MinIO endpoint to point to on-premise storage
+#
+# Routing is BGP based (static_routes_only = false), so the on-premise prefixes are learned
+# from the customer gateway and propagated into the private route table. No CIDR has to be
+# declared here for routing to work.
 
 # VPN Gateway (AWS side of the hybrid connection)
 resource "aws_vpn_gateway" "main" {
@@ -22,7 +26,7 @@ resource "aws_vpn_gateway" "main" {
 # Customer Gateway (represents the on-premise VPN device)
 resource "aws_customer_gateway" "onprem" {
   bgp_asn    = var.on_premise_bgp_asn
-  ip_address = var.on_premise_public_ip  # Replace with actual on-premise public IP
+  ip_address = var.on_premise_public_ip # Replace with actual on-premise public IP
   type       = "ipsec.1"
 
   tags = {
@@ -35,7 +39,7 @@ resource "aws_vpn_connection" "main" {
   vpn_gateway_id      = aws_vpn_gateway.main.id
   customer_gateway_id = aws_customer_gateway.onprem.id
   type                = "ipsec.1"
-  static_routes_only  = false  # BGP-based dynamic routing
+  static_routes_only  = false # BGP-based dynamic routing
 
   tags = {
     Name        = "${var.project_name}-vpn-connection"

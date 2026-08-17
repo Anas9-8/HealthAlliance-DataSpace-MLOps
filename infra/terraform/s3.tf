@@ -3,9 +3,9 @@ resource "aws_s3_bucket" "data" {
   bucket = "${var.project_name}-healthcare-data-${data.aws_caller_identity.current.account_id}"
 
   tags = {
-    Name        = "Healthcare Data Storage"
-    DataClass   = "confidential"
-    Compliance  = "GDPR-HIPAA"
+    Name       = "Healthcare Data Storage"
+    DataClass  = "confidential"
+    Compliance = "GDPR-HIPAA"
   }
 }
 

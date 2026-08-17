@@ -48,13 +48,9 @@ variable "db_password" {
   default     = "changeme_in_production"
 }
 
-# Hybrid cloud variables
-variable "on_premise_cidr" {
-  description = "CIDR block of the on-premise network (institution data center)"
-  type        = string
-  default     = "192.168.0.0/16"
-}
-
+# Hybrid cloud variables.
+# There is deliberately no on_premise_cidr variable: the VPN connection uses BGP, so routes to
+# the on-premise network are learned dynamically and propagated into the private route table.
 variable "on_premise_bgp_asn" {
   description = "BGP ASN of the on-premise VPN device"
   type        = number
@@ -64,7 +60,7 @@ variable "on_premise_bgp_asn" {
 variable "on_premise_public_ip" {
   description = "Public IP address of the on-premise VPN device (replace with actual IP)"
   type        = string
-  default     = "203.0.113.1"  # RFC 5737 documentation address — replace before apply
+  default     = "203.0.113.1" # RFC 5737 documentation address — replace before apply
 }
 
 # Domain / HTTPS variables
