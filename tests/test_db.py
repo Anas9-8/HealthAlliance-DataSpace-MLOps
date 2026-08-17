@@ -12,7 +12,17 @@ from sqlalchemy import inspect, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from src.api.main import app
-from src.db import Prediction, User, database_url, get_engine, get_session, ping, session_scope
+from src.data import payload_hash
+from src.db import (
+    IngestedRecord,
+    Prediction,
+    User,
+    database_url,
+    get_engine,
+    get_session,
+    ping,
+    session_scope,
+)
 
 client = TestClient(app)
 AUTH = {"X-API-Key": "dev-key-dkfz"}
@@ -28,7 +38,7 @@ BASE = {
 
 def test_expected_tables_exist():
     tables = set(inspect(get_engine()).get_table_names())
-    assert {"users", "predictions"} <= tables
+    assert {"users", "predictions", "ingested_records"} <= tables
 
 
 def test_ping_succeeds():
@@ -91,3 +101,132 @@ def test_predict_returns_503_when_the_store_is_unavailable():
 
 def test_database_url_is_taken_from_the_environment():
     assert database_url() == os.environ["DATABASE_URL"]
+
+
+# --- Ingested records are indexed in the database -------------------------------------------
+
+
+def _ingest(records, institution=None):
+    url = "/api/v1/data/ingest"
+    if institution:
+        url += f"?institution_id={institution}"
+    return client.post(url, json=records, headers=AUTH)
+
+
+def test_accepted_record_creates_a_row():
+    record = {
+        "resourceType": "Patient",
+        "id": "ing-accept-1",
+        "gender": "female",
+        "birthDate": "1971-02-03",
+    }
+    body = _ingest([record], institution="dkfz").json()
+    assert (body["accepted"], body["rejected"]) == (1, 0)
+
+    with session_scope() as session:
+        row = session.scalar(
+            select(IngestedRecord).where(IngestedRecord.resource_id == "ing-accept-1")
+        )
+    assert row is not None
+    assert row.resource_type == "Patient"
+    assert row.institution_id == "dkfz"
+    assert row.gender == "female"
+    assert row.birth_date == "1971-02-03"
+    assert row.source == "api"
+    assert row.received_by.startswith("api-key:")
+    assert row.payload_hash == payload_hash(record)
+    assert row.received_at is not None
+
+
+def test_rejected_record_creates_no_row():
+    record = {"resourceType": "Patient", "id": "ing-reject-1", "gender": "M"}
+    body = _ingest([record]).json()
+    assert (body["accepted"], body["rejected"]) == (0, 1)
+
+    with session_scope() as session:
+        assert (
+            session.scalar(
+                select(IngestedRecord).where(IngestedRecord.resource_id == "ing-reject-1")
+            )
+            is None
+        )
+
+
+def test_mixed_batch_indexes_only_the_accepted_records():
+    good = {
+        "resourceType": "Patient",
+        "id": "ing-mixed-good",
+        "gender": "male",
+        "birthDate": "1980-01-01",
+    }
+    bad = {"resourceType": "Patient", "id": "ing-mixed-bad", "gender": "male", "extra": 1}
+    body = _ingest([good, bad], institution="ukhd").json()
+    assert (body["accepted"], body["rejected"]) == (1, 1)
+
+    with session_scope() as session:
+        ids = set(
+            session.scalars(
+                select(IngestedRecord.resource_id).where(
+                    IngestedRecord.resource_id.in_(["ing-mixed-good", "ing-mixed-bad"])
+                )
+            ).all()
+        )
+    assert ids == {"ing-mixed-good"}
+
+
+def test_ingested_records_are_queryable_by_institution():
+    _ingest(
+        [
+            {
+                "resourceType": "Patient",
+                "id": "ing-embl-1",
+                "gender": "other",
+                "birthDate": "1990",
+            }
+        ],
+        institution="embl",
+    )
+    token = client.post(
+        "/api/v1/auth/login", json={"username": "admin", "password": "admin123"}
+    ).json()["token"]
+    rows = client.get(
+        "/api/v1/data/ingested?institution_id=embl&limit=10",
+        headers={"Authorization": f"Bearer {token}"},
+    ).json()
+    assert rows
+    assert all(r["institution_id"] == "embl" for r in rows)
+    assert any(r["resource_id"] == "ing-embl-1" for r in rows)
+
+
+def test_ingested_listing_requires_a_token():
+    assert client.get("/api/v1/data/ingested").status_code == 401
+
+
+def test_ingest_returns_503_when_the_index_cannot_be_written():
+    class _BrokenSession:
+        def add_all(self, _rows):
+            raise SQLAlchemyError("simulated outage")
+
+        def flush(self):
+            raise SQLAlchemyError("simulated outage")
+
+    record = {
+        "resourceType": "Patient",
+        "id": "ing-outage-1",
+        "gender": "male",
+        "birthDate": "1960-01-01",
+    }
+    app.dependency_overrides[get_session] = lambda: _BrokenSession()
+    try:
+        response = _ingest([record])
+    finally:
+        app.dependency_overrides.pop(get_session, None)
+    assert response.status_code == 503
+
+    with session_scope() as session:
+        assert (
+            session.scalar(
+                select(IngestedRecord).where(IngestedRecord.resource_id == "ing-outage-1")
+            )
+            is None
+        )

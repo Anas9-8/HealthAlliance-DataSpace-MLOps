@@ -20,6 +20,8 @@ no StructureDefinition beyond the base Patient is applied, no Bundle or referenc
 and no invariant expressed in FHIRPath is evaluated.
 """
 
+import hashlib
+import json
 from collections.abc import Mapping
 from datetime import date, datetime, timezone
 from typing import Any
@@ -165,6 +167,17 @@ def validate_fhir_patient(record: Any) -> list[str]:
 def validate_fhir_record(record: Any) -> bool:
     """Return True when the record passes every layer of :func:`validate_fhir_patient`."""
     return not validate_fhir_patient(record)
+
+
+def payload_hash(record: Mapping[str, Any]) -> str:
+    """Stable SHA-256 of a resource, so the same payload hashes the same everywhere.
+
+    Keys are sorted and separators are fixed, so two encodings of the same resource produce
+    one hash. The API and the Airflow DAG both use this, which is what lets a row written by
+    one be recognised as the same payload by the other.
+    """
+    canonical = json.dumps(record, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def generate_training_data(n_patients: int = 1000, seed: int = 42) -> pd.DataFrame:

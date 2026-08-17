@@ -94,6 +94,33 @@ class Prediction(Base):
     )
 
 
+class IngestedRecord(Base):
+    """One FHIR Patient resource that passed validation at the ingest boundary.
+
+    This is the structured, queryable index of what has been ingested. The resource payload
+    itself is not stored here. The Airflow DAG writes the payload to the S3-compatible object
+    store and records the object key in ``object_key``, so a row can be traced back to the
+    bytes it describes. Rejected records are never written.
+    """
+
+    __tablename__ = "ingested_records"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    resource_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    resource_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    institution_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    gender: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Kept as text, because a FHIR date may be YYYY, YYYY-MM or YYYY-MM-DD.
+    birth_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    object_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    source: Mapped[str] = mapped_column(String(32), nullable=False)
+    received_by: Mapped[str] = mapped_column(String(64), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, index=True
+    )
+
+
 _engine: Engine | None = None
 _SessionFactory: sessionmaker[Session] | None = None
 

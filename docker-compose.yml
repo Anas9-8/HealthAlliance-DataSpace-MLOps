@@ -137,6 +137,8 @@ services:
       - ONPREM_S3_SECRET_KEY=minioadmin_change_in_production
       - PYTHONPATH=/opt/airflow/project
       - PROJECT_ROOT=/opt/airflow/project
+      # The ingestion DAG indexes each accepted record in the same database the API uses.
+      - DATABASE_URL=postgresql://healthalliance:healthalliance_password_change_in_production@postgres:5432/healthalliance_db
       - TRAINING_DATA_PATH=/opt/airflow/project/data/processed/patients.csv
       # The repository is mounted read-only, so DAG artefacts are written into the Airflow
       # volume. The authoritative copy of a DAG-trained model is the MLflow registry.
@@ -154,8 +156,16 @@ services:
       retries: 5
       start_period: 90s
     depends_on:
-      - mlflow
-      - minio
+      postgres:
+        condition: service_healthy
+      # The API owns the schema and creates it at startup. The ingestion DAG writes to the
+      # same tables, so it waits for the API rather than racing it.
+      api:
+        condition: service_healthy
+      mlflow:
+        condition: service_started
+      minio:
+        condition: service_started
 
   frontend:
     build:

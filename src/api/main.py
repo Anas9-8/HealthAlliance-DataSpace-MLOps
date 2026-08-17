@@ -31,8 +31,21 @@ from src.auth import (
     make_token,
     seed_users,
 )
-from src.data import generate_training_data, preprocess_features, validate_fhir_patient
-from src.db import Prediction, User, get_session, init_db, ping, session_scope
+from src.data import (
+    generate_training_data,
+    payload_hash,
+    preprocess_features,
+    validate_fhir_patient,
+)
+from src.db import (
+    IngestedRecord,
+    Prediction,
+    User,
+    get_session,
+    init_db,
+    ping,
+    session_scope,
+)
 from src.models import (
     FEATURES,
     RISK_HIGH_CUTOFF,
@@ -309,6 +322,22 @@ class IngestResponse(BaseModel):
     errors: list[str]
 
 
+class IngestedRecordOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True, protected_namespaces=())
+
+    id: int
+    resource_type: str
+    resource_id: str
+    institution_id: str | None
+    gender: str | None
+    birth_date: str | None
+    payload_hash: str
+    object_key: str | None
+    source: str
+    received_by: str
+    received_at: datetime
+
+
 class LoginRequest(BaseModel):
     username: str
     password: str
@@ -505,14 +534,23 @@ async def institutions(
 
 
 @app.post("/api/v1/data/ingest", response_model=IngestResponse)
-async def ingest(records: list[dict[str, Any]], principal: str = Depends(require_auth)):
-    """Validate FHIR R4 Patient resources at the system boundary.
+async def ingest(
+    records: list[dict[str, Any]],
+    institution_id: str | None = None,
+    principal: str = Depends(require_auth),
+    session: Session = Depends(get_session),
+):
+    """Validate Patient resources at the boundary and index the ones that pass.
 
-    Every record is checked by ``src.data.validate_fhir_patient``. Invalid records are rejected
-    with the specific reason and never reach any downstream step.
+    Every record goes through ``src.data.validate_fhir_patient``. A rejected record is
+    reported with its specific reasons and nothing is written for it. An accepted record gets
+    one row in ``ingested_records``, so what has been ingested is queryable rather than only
+    logged.
     """
     accepted, rejected = 0, 0
     errors: list[str] = []
+    rows: list[IngestedRecord] = []
+
     for index, record in enumerate(records):
         problems = validate_fhir_patient(record)
         if problems:
@@ -520,9 +558,51 @@ async def ingest(records: list[dict[str, Any]], principal: str = Depends(require
             identifier = record.get("id") if isinstance(record, dict) else None
             label = identifier if isinstance(identifier, str) and identifier else f"index {index}"
             errors.extend(f"Record {label}: {problem}" for problem in problems)
-        else:
-            accepted += 1
+            continue
+        accepted += 1
+        rows.append(
+            IngestedRecord(
+                resource_type=record["resourceType"],
+                resource_id=record["id"],
+                institution_id=institution_id,
+                gender=record.get("gender"),
+                birth_date=record.get("birthDate"),
+                payload_hash=payload_hash(record),
+                object_key=None,
+                source="api",
+                received_by=principal,
+            )
+        )
+
+    if rows:
+        try:
+            session.add_all(rows)
+            session.flush()
+        except SQLAlchemyError:
+            logger.exception("Could not index the accepted records")
+            raise HTTPException(503, "Ingestion store unavailable, records not indexed")
+
     return {"accepted": accepted, "rejected": rejected, "errors": errors}
+
+
+@app.get("/api/v1/data/ingested", response_model=list[IngestedRecordOut])
+async def list_ingested(
+    limit: int = 50,
+    institution_id: str | None = None,
+    user=Depends(require_jwt),
+    session: Session = Depends(get_session),
+):
+    """The most recently indexed FHIR records, newest first, optionally by institution."""
+    limit = max(1, min(limit, 500))
+    query = select(IngestedRecord).order_by(desc(IngestedRecord.id)).limit(limit)
+    if institution_id:
+        query = (
+            select(IngestedRecord)
+            .where(IngestedRecord.institution_id == institution_id)
+            .order_by(desc(IngestedRecord.id))
+            .limit(limit)
+        )
+    return list(session.scalars(query).all())
 
 
 @app.get("/api/v1/admin/users")

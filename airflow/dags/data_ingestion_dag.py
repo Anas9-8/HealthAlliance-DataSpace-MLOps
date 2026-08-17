@@ -2,8 +2,9 @@
 
 The fetch step generates synthetic Patient resources. There is no live institution feed in this
 repository, and that is stated in docs/LIMITATIONS.md. Everything after the fetch is real: the
-records go through the project's FHIR validator and the accepted ones are written to the
-S3-compatible store that docker-compose runs.
+records go through the project's FHIR validator, the accepted ones are written to the
+S3-compatible store that docker-compose runs, and one structured row per accepted record is
+written to PostgreSQL so the ingestion history can be queried.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import json
 import logging
 import os
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from airflow import DAG
 from airflow.operators.python import PythonOperator
@@ -24,6 +25,7 @@ INSTITUTIONS = ["dkfz", "ukhd", "embl"]
 RECORDS_PER_INSTITUTION = 5
 MINIO_ENDPOINT = os.getenv("ONPREM_S3_ENDPOINT", "http://minio:9000")
 BUCKET = os.getenv("ONPREM_S3_BUCKET", "healthalliance-onprem-data")
+DATABASE_URL = os.getenv("DATABASE_URL", "")
 
 DEFAULT_ARGS = {
     "owner": "healthalliance",
@@ -142,6 +144,70 @@ def verify_stored_objects(**context):
     return totals
 
 
+def index_in_postgres(**context):
+    """Write one structured row per accepted record, linked to the object that holds it.
+
+    The payload lives in the object store. This is the queryable index over it: which resource
+    arrived, from which institution, on which run, and where the bytes are.
+
+    The table is reflected rather than redeclared. The API owns the schema and creates it with
+    SQLAlchemy 2 models; the Airflow image ships SQLAlchemy 1.4, so reflecting keeps one
+    definition instead of two that can drift apart.
+    """
+    from sqlalchemy import MetaData, Table, create_engine
+    from sqlalchemy.exc import NoSuchTableError
+
+    if PROJECT_ROOT not in sys.path:
+        sys.path.insert(0, PROJECT_ROOT)
+    from src.data import payload_hash
+
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL is not set, so ingested records cannot be indexed.")
+
+    task_instance = context["task_instance"]
+    validated = task_instance.xcom_pull(key="validated_records", task_ids="validate_fhir")
+    written = task_instance.xcom_pull(task_ids="store_to_s3")
+    run_id = context["run_id"]
+
+    engine = create_engine(DATABASE_URL)
+    try:
+        table = Table("ingested_records", MetaData(), autoload_with=engine)
+    except NoSuchTableError as exc:
+        raise RuntimeError(
+            "The ingested_records table does not exist. The API creates the schema at "
+            "startup; run `python scripts/init_db.py` against the same DATABASE_URL to "
+            "create it without the API."
+        ) from exc
+
+    rows = [
+        {
+            "resource_type": record["resourceType"],
+            "resource_id": record["id"],
+            "institution_id": institution,
+            "gender": record.get("gender"),
+            "birth_date": record.get("birthDate"),
+            "payload_hash": payload_hash(record),
+            "object_key": written.get(institution),
+            "source": "airflow",
+            "received_by": f"dag:{run_id}",
+            "received_at": datetime.now(timezone.utc),
+        }
+        for institution, records in validated.items()
+        for record in records
+    ]
+
+    if not rows:
+        logger.warning("No accepted records to index")
+        return 0
+
+    with engine.begin() as connection:
+        connection.execute(table.insert(), rows)
+    engine.dispose()
+
+    logger.info("Indexed %d accepted records in PostgreSQL", len(rows))
+    return len(rows)
+
+
 with DAG(
     dag_id="fhir_data_ingestion",
     description="Daily FHIR data ingestion from DKFZ, UKHD and EMBL",
@@ -157,5 +223,6 @@ with DAG(
     validate = PythonOperator(task_id="validate_fhir", python_callable=validate_fhir)
     store = PythonOperator(task_id="store_to_s3", python_callable=store_to_s3)
     verify = PythonOperator(task_id="verify_stored_objects", python_callable=verify_stored_objects)
+    index = PythonOperator(task_id="index_in_postgres", python_callable=index_in_postgres)
 
-    fetch >> validate >> store >> verify
+    fetch >> validate >> store >> verify >> index
