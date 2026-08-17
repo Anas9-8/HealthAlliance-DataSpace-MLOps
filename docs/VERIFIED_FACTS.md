@@ -242,6 +242,13 @@ cluster, no live URL and no uptime to report.
 - CI runs four gates before building: the suite against PostgreSQL, kubeconform over the
   manifests, the DAG integrity check, and the lint workflow.
   Check: `.github/workflows/ci-cd.yaml` and `.github/workflows/code-quality.yaml`.
+- The `build` and `deploy` jobs only run when both `AWS_ACCESS_KEY_ID` and
+  `AWS_SECRET_ACCESS_KEY` are set as repository secrets. No secrets are configured for this
+  repository, so those two jobs are skipped rather than failed. A skipped job is grey, not red.
+  Check: the `aws-configured` job and the `if:` on `build` and `deploy` in
+  `.github/workflows/ci-cd.yaml`.
+- actionlint reports no findings on either workflow, including shellcheck over every `run`
+  block. Check: `make ci-lint`.
 
 ## Containers and infrastructure
 

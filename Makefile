@@ -1,4 +1,4 @@
-.PHONY: setup env test test-postgres lint format run up down data train dvc-repro k8s-validate clean
+.PHONY: setup env test test-postgres lint format run up down data train dvc-repro k8s-validate ci-lint clean
 
 # Create a virtual environment and install dependencies.
 setup: env
@@ -62,6 +62,10 @@ dvc-repro:
 # Validate every Kubernetes manifest against the upstream schemas.
 k8s-validate:
 	scripts/validate_k8s.sh
+
+# Lint the GitHub Actions workflows, including shellcheck over every run block.
+ci-lint:
+	docker run --rm -v "$(CURDIR):/repo" --workdir /repo rhysd/actionlint:latest -color
 
 clean:
 	rm -rf .venv .pytest_cache .mypy_cache

@@ -53,10 +53,12 @@ jobs:
     - name: Run tests
       run: pytest tests/ -v --cov=src --cov-report=xml
 
+    # Non-fatal on purpose: there is no Codecov token, so an upload failure must not turn a
+    # passing suite red.
     - name: Upload coverage
-      uses: codecov/codecov-action@v3
+      uses: codecov/codecov-action@v5
       with:
-        file: ./coverage.xml
+        files: ./coverage.xml
         fail_ci_if_error: false
 
   manifests:
@@ -92,18 +94,45 @@ jobs:
     - name: Parse and validate the DAGs
       run: python scripts/check_dags.py
 
+  aws-configured:
+    name: Check for AWS credentials
+    runs-on: ubuntu-latest
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+    steps:
+    # The secrets context cannot be used in a job-level `if`, so the check runs in a step and
+    # is passed on as an output. Without credentials the build and deploy jobs below are
+    # skipped rather than failed: there is no ECR registry and no cluster to deploy to.
+    - name: Look for AWS_ACCESS_KEY_ID
+      id: check
+      env:
+        AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      run: |
+        if [ -n "$AWS_ACCESS_KEY_ID" ] && [ -n "$AWS_SECRET_ACCESS_KEY" ]; then
+          echo "available=true" >> "$GITHUB_OUTPUT"
+          echo "AWS credentials found. The build and deploy jobs will run." >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "available=false" >> "$GITHUB_OUTPUT"
+          {
+            echo "No AWS credentials are configured for this repository."
+            echo "The build and deploy jobs are skipped."
+            echo "Set the AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY repository secrets to enable them."
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
+
   build:
     name: Build and Push Docker Image
     runs-on: ubuntu-latest
-    needs: [test, manifests, dag-integrity]
-    if: github.ref == 'refs/heads/main'
+    needs: [test, manifests, dag-integrity, aws-configured]
+    if: github.ref == 'refs/heads/main' && needs.aws-configured.outputs.available == 'true'
 
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
 
     - name: Configure AWS credentials
-      uses: aws-actions/configure-aws-credentials@v2
+      uses: aws-actions/configure-aws-credentials@v4
       with:
         aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -111,38 +140,38 @@ jobs:
 
     - name: Login to Amazon ECR
       id: login-ecr
-      uses: aws-actions/amazon-ecr-login@v1
+      uses: aws-actions/amazon-ecr-login@v2
 
     - name: Build, tag, and push image to Amazon ECR
       env:
         ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         IMAGE_TAG: ${{ github.sha }}
       run: |
-        docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
-        docker tag $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG $ECR_REGISTRY/$ECR_REPOSITORY:latest
-        docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
-        docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+        docker build -t "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" .
+        docker tag "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" "$ECR_REGISTRY/$ECR_REPOSITORY:latest"
+        docker push "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+        docker push "$ECR_REGISTRY/$ECR_REPOSITORY:latest"
 
     - name: Output image details
       env:
         ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         IMAGE_TAG: ${{ github.sha }}
       run: |
-        echo "Image pushed: $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
-        echo "Image pushed: $ECR_REGISTRY/$ECR_REPOSITORY:latest"
+        echo "Image pushed: ${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+        echo "Image pushed: ${ECR_REGISTRY}/${ECR_REPOSITORY}:latest"
 
   deploy:
     name: Deploy to Kubernetes
     runs-on: ubuntu-latest
-    needs: build
-    if: github.ref == 'refs/heads/main'
+    needs: [build, aws-configured]
+    if: github.ref == 'refs/heads/main' && needs.aws-configured.outputs.available == 'true'
 
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
 
     - name: Configure AWS credentials
-      uses: aws-actions/configure-aws-credentials@v2
+      uses: aws-actions/configure-aws-credentials@v4
       with:
         aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
