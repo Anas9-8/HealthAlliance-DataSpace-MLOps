@@ -616,7 +616,7 @@ async def create_user(
     req: CreateUserRequest, admin=Depends(require_admin), session: Session = Depends(get_session)
 ):
     if req.role not in VALID_ROLES:
-        raise HTTPException(400, "role must be 'admin' or 'user'")
+        raise HTTPException(400, f"role must be one of {', '.join(VALID_ROLES)}")
     if session.scalar(select(User).where(User.username == req.username)) is not None:
         raise HTTPException(409, "Username already exists")
     user = User(username=req.username, password_hash=hash_password(req.password), role=req.role)

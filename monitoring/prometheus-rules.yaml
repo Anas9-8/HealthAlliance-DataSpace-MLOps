@@ -1,3 +1,11 @@
+# Prometheus alerting rules.
+#
+# Every rule below evaluates against a metric this deployment actually exposes. Four rules used
+# to sit here that could never fire, because nothing produces the series they query:
+# up{job="postgres"} and pg_stat_database_numbackends need postgres_exporter, and the
+# container_* series need cAdvisor or kube-state-metrics. They are kept at the bottom, disabled
+# and labelled, rather than left looking operational. Check the exposed metric names with
+# `curl localhost:8001/metrics`.
 groups:
   - name: healthalliance.api
     rules:
@@ -28,46 +36,6 @@ groups:
           summary: "High API response time"
           description: "95th percentile response time is above 200ms."
 
-  - name: healthalliance.database
-    rules:
-      - alert: DatabaseDown
-        expr: up{job="postgres"} == 0
-        for: 1m
-        labels:
-          severity: critical
-        annotations:
-          summary: "PostgreSQL database is down"
-          description: "The database has been unreachable for more than 1 minute."
-
-      - alert: HighDatabaseConnections
-        expr: pg_stat_database_numbackends{datname="healthalliance"} > 80
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "High number of database connections"
-          description: "Database connections exceed 80."
-
-  - name: healthalliance.resources
-    rules:
-      - alert: HighCPUUsage
-        expr: rate(container_cpu_usage_seconds_total{pod=~"healthalliance-.*"}[5m]) > 0.8
-        for: 10m
-        labels:
-          severity: warning
-        annotations:
-          summary: "High CPU usage"
-          description: "Pod {{ $labels.pod }} CPU usage is above 80%."
-
-      - alert: HighMemoryUsage
-        expr: container_memory_usage_bytes{pod=~"healthalliance-.*"} / container_spec_memory_limit_bytes > 0.9
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "High memory usage"
-          description: "Pod {{ $labels.pod }} memory usage is above 90%."
-
   - name: healthalliance.ml
     rules:
       - alert: HighPredictionLatency
@@ -78,3 +46,48 @@ groups:
         annotations:
           summary: "High ML prediction latency"
           description: "95th percentile prediction latency is above 2 seconds."
+
+# --- Disabled: these need exporters that are not deployed ------------------------------------
+# postgres_exporter would provide up{job="postgres"} and pg_stat_database_numbackends.
+# cAdvisor or kube-state-metrics would provide the container_* series.
+# Re-enable a group only together with the exporter that feeds it.
+#   - name: healthalliance.database
+#     rules:
+#       - alert: DatabaseDown
+#         expr: up{job="postgres"} == 0
+#         for: 1m
+#         labels:
+#           severity: critical
+#         annotations:
+#           summary: "PostgreSQL database is down"
+#           description: "The database has been unreachable for more than 1 minute."
+#
+#       - alert: HighDatabaseConnections
+#         expr: pg_stat_database_numbackends{datname="healthalliance"} > 80
+#         for: 5m
+#         labels:
+#           severity: warning
+#         annotations:
+#           summary: "High number of database connections"
+#           description: "Database connections exceed 80."
+#
+#   - name: healthalliance.resources
+#     rules:
+#       - alert: HighCPUUsage
+#         expr: rate(container_cpu_usage_seconds_total{pod=~"healthalliance-.*"}[5m]) > 0.8
+#         for: 10m
+#         labels:
+#           severity: warning
+#         annotations:
+#           summary: "High CPU usage"
+#           description: "Pod {{ $labels.pod }} CPU usage is above 80%."
+#
+#       - alert: HighMemoryUsage
+#         expr: container_memory_usage_bytes{pod=~"healthalliance-.*"} / container_spec_memory_limit_bytes > 0.9
+#         for: 5m
+#         labels:
+#           severity: warning
+#         annotations:
+#           summary: "High memory usage"
+#           description: "Pod {{ $labels.pod }} memory usage is above 90%."
+#

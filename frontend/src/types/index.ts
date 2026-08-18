@@ -35,7 +35,7 @@ export interface HealthStatus {
 export interface User {
   id: number
   username: string
-  role: 'admin' | 'user'
+  role: 'admin' | 'analyst'
 }
 
 export interface LoginResponse {

@@ -236,3 +236,67 @@ def test_the_validated_release_is_recorded():
 def test_validate_fhir_record_is_the_boolean_view_of_the_same_check():
     assert validate_fhir_record(VALID_PATIENT) is True
     assert validate_fhir_record({**VALID_PATIENT, "gender": "M"}) is False
+
+
+# --- The validated resource really is the R4 Patient ------------------------------------------
+
+# The element list of Patient as published in FHIR R4 (4.0.1). R4B is the maintenance release
+# of R4 and did not change Patient, so this list is also the R4B element list. Asserting it
+# here means the claim "validated against the FHIR R4 Patient resource" is checkable rather
+# than a matter of trusting a package name.
+R4_PATIENT_ELEMENTS = {
+    # Resource and DomainResource base
+    "id",
+    "meta",
+    "implicitRules",
+    "language",
+    "text",
+    "contained",
+    "extension",
+    "modifierExtension",
+    # Patient
+    "identifier",
+    "active",
+    "name",
+    "telecom",
+    "gender",
+    "birthDate",
+    "deceasedBoolean",
+    "deceasedDateTime",
+    "address",
+    "maritalStatus",
+    "multipleBirthBoolean",
+    "multipleBirthInteger",
+    "photo",
+    "contact",
+    "communication",
+    "generalPractitioner",
+    "managingOrganization",
+    "link",
+}
+
+
+def _declared_elements():
+    from src.data import _fhir_patient_model
+
+    fields = _fhir_patient_model().model_fields
+    # __ext fields carry the primitive extensions for an element, and fhir_comments is a
+    # serialisation helper. Neither is an element of the resource.
+    return {
+        name
+        for name in fields
+        if not name.endswith("__ext") and name not in {"fhir_comments", "resource_type"}
+    }
+
+
+def test_the_validated_model_carries_exactly_the_r4_patient_elements():
+    assert _declared_elements() == R4_PATIENT_ELEMENTS
+
+
+@pytest.mark.parametrize("element", sorted(R4_PATIENT_ELEMENTS))
+def test_every_r4_patient_element_is_accepted(element):
+    """A record may carry any element the resource defines without being rejected for it."""
+    from src.data import validate_fhir_structure
+
+    errors = validate_fhir_structure({"resourceType": "Patient", element: None})
+    assert errors == [], errors

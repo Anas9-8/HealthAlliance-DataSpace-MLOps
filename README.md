@@ -109,6 +109,12 @@ Every number here was produced by running the code. Full detail with pointers is
   Rejected records are indexed nowhere.
 - Two MLflow runs and two registered model versions exist, one from the CLI and one from the
   Airflow DAG.
+- Prometheus scrapes the API and holds the project metrics, with 4 alert rules loaded and
+  evaluating. Rules needing exporters that are not deployed are disabled rather than left
+  looking operational.
+- The autoscaler is exercised, not just declared: the kind run installs metrics-server, drives
+  load at the prediction endpoint, and fails unless the HPA raises the replica count. The last
+  run scaled from 2 to 3.
 - Both Airflow DAGs parse and have been run end to end with state `success`.
 - kubeconform validates 24 Kubernetes resources across 13 files with zero errors, and CI then
   applies every manifest to an ephemeral kind cluster where the API reaches a ready state and

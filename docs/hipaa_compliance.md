@@ -61,14 +61,27 @@ Each institution acts as a Covered Entity; the platform acts as a Business Assoc
 
 ## Audit Trails
 
-Every API request logs:
-- Timestamp
-- Endpoint
-- Institution ID (from API key mapping)
-- Patient ID (hashed)
-- Response status
+Implemented, in PostgreSQL. Two append-only tables carry the trail, and both are written on
+the request path rather than by a log shipper.
 
-Logs are shipped to CloudWatch and retained for 6 years per HIPAA §164.530(j).
+`predictions`, one row per served prediction:
+- Timestamp, patient id, institution id
+- The model inputs, the probability, the predicted class and the risk band
+- The version of the model that produced it
+- The caller: the username for a JWT, or a hash prefix of the API key. The key itself is
+  never stored.
+
+`ingested_records`, one row per accepted FHIR resource:
+- Timestamp, resource type and id, institution id
+- A stable hash of the payload, and the object key of the stored payload
+- The source, `api` or `airflow`, and the caller
+
+A prediction whose audit row cannot be written returns 503 rather than succeeding silently.
+See `src/db/__init__.py` and `docs/VERIFIED_FACTS.md`.
+
+Not implemented: no shipping to CloudWatch, no six year retention enforcement per
+HIPAA §164.530(j), and no tamper evidence on the tables. Retention today is whatever the
+database keeps. These are described in `docs/LIMITATIONS.md` as gaps, not as features.
 
 ---
 

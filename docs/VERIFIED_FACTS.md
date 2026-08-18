@@ -97,6 +97,10 @@ Environment used for the runs: Python 3.11.9 on Linux, Docker 29.6.1, PostgreSQL
   Check: `tests/test_api.py::test_expired_token_is_rejected`,
   `test_token_from_another_secret_is_rejected`, `test_me_without_token_returns_401`,
   `test_admin_users_forbidden_for_non_admin`.
+- The platform grants exactly two roles, `admin` and `analyst`, and the two seeded accounts
+  hold one each. Admin-only routes check the role on the token.
+  Check: `VALID_ROLES` in `src/auth/__init__.py` and
+  `pytest tests/test_auth.py::test_the_two_seeded_accounts_hold_the_two_roles`.
 - User accounts live in the database. They are seeded once, from `ADMIN_PASSWORD` and
   `ANALYST_PASSWORD`, and the built-in demo passwords are refused when `APP_ENV=production`.
   Check: `seed_users` in `src/auth/__init__.py` and
@@ -109,7 +113,12 @@ Environment used for the runs: Python 3.11.9 on Linux, Docker 29.6.1, PostgreSQL
 Validation runs in three layers. Only the first is the specification talking, and the error
 messages say which layer rejected a record.
 
-- Layer 1 is structural conformance to the FHIR R4B `Patient` StructureDefinition, using the
+- The validated resource is the FHIR R4 `Patient`. The model comes from the R4B
+  StructureDefinitions, R4B being the maintenance release of R4, and a test asserts that the
+  model declares exactly the element set published for R4 Patient, so the release wording is
+  checkable rather than a matter of trusting a package name.
+  Check: `pytest tests/test_data.py::test_the_validated_model_carries_exactly_the_r4_patient_elements`.
+- Layer 1 is structural conformance to that `Patient` StructureDefinition, using the
   models `fhir.resources` generates from the published definitions. It enforces element names,
   element types, cardinality and the primitive patterns, and rejects any element the resource
   does not define. Check: `FHIR_RELEASE` and `validate_fhir_structure` in `src/data/__init__.py`,
@@ -248,6 +257,12 @@ uptime figure.
 - The HorizontalPodAutoscaler is `autoscaling/v2`, targets the `healthalliance-api` Deployment,
   scales between 3 and 10 replicas on CPU at 70 percent and memory at 80 percent, and the
   cluster accepts it. Check: the HPA assertions in `scripts/kind_smoke.sh`.
+- The autoscaler is exercised, not just applied. The smoke test installs metrics-server, waits
+  until the HPA reports a real CPU utilisation instead of `<unknown>`, drives load at the
+  prediction endpoint, and fails unless the autoscaler raises the replica count. The last run
+  reported `HPA reads CPU utilisation: 1 percent` and then
+  `autoscaler raised the replica count from 2 to 3 under load`.
+  Check: `scripts/kind_smoke.sh`, the section headed "the autoscaler reads real metrics".
 
 ## API surface
 

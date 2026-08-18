@@ -54,9 +54,16 @@ Direct identifiers (name, address, national ID) are **never** ingested by the pl
 
 ## Data Retention
 
-- Raw FHIR records: retained for 90 days, then deleted from S3
+Intended policy:
+
+- Raw FHIR records: retained for 90 days, then deleted from object storage
 - Aggregated features: retained for the duration of the research project
 - Model artifacts: retained for audit purposes, access-controlled
+
+Implementation status: the retention periods above are policy, not code. Nothing in the
+repository deletes an object or a row on a schedule. `ingested_records` records when each
+resource arrived and where its payload is, which is what a retention job would need to act on,
+but that job does not exist. See `docs/LIMITATIONS.md`.
 
 ---
 

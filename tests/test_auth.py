@@ -4,6 +4,7 @@ import pytest
 from jose import JWTError
 
 from src.auth import (
+    VALID_ROLES,
     ConfigurationError,
     _require_jwt_secret,
     authenticate,
@@ -54,15 +55,15 @@ def test_jwt_secret_must_be_long_enough(monkeypatch):
 
 
 def test_token_round_trips():
-    claims = decode_token(make_token("someone", "user"))
+    claims = decode_token(make_token("someone", "analyst"))
     assert claims["sub"] == "someone"
-    assert claims["role"] == "user"
+    assert claims["role"] == "analyst"
     assert "exp" in claims
 
 
 def test_expired_token_raises():
     with pytest.raises(JWTError):
-        decode_token(make_token("someone", "user", ttl_hours=-1))
+        decode_token(make_token("someone", "analyst", ttl_hours=-1))
 
 
 def test_authenticate_returns_none_for_unknown_user(db_session):
@@ -77,6 +78,15 @@ def test_authenticate_returns_the_user_for_the_right_password(db_session):
     user = authenticate(db_session, "admin", "admin123")
     assert user is not None
     assert user.role == "admin"
+
+
+def test_the_two_seeded_accounts_hold_the_two_roles(db_session):
+    """The platform grants exactly two roles, administrator and analyst."""
+    assert VALID_ROLES == ("admin", "analyst")
+    admin = authenticate(db_session, "admin", "admin123")
+    analyst = authenticate(db_session, "analyst", "analyst123")
+    assert admin is not None and analyst is not None
+    assert {admin.role, analyst.role} == set(VALID_ROLES)
 
 
 def test_seed_users_is_idempotent(db_session):

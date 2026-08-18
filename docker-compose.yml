@@ -76,6 +76,9 @@ services:
       - "9091:9090"
     volumes:
       - ./k8s/prometheus.yml:/etc/prometheus/prometheus.yml
+      # The alert rules the scrape config references. Without this mount Prometheus starts
+      # with zero rule groups and the alerting is decoration.
+      - ./monitoring/prometheus-rules.yaml:/etc/prometheus/rules/prometheus-rules.yaml:ro
       - prometheus_data:/prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'

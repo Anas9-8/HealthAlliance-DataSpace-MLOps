@@ -25,7 +25,8 @@ logger = logging.getLogger(__name__)
 
 JWT_ALGO = "HS256"
 TOKEN_TTL_HOURS = int(os.getenv("JWT_TTL_HOURS", "8"))
-VALID_ROLES = ("admin", "user")
+# The two roles this platform grants. They are named for what the account does.
+VALID_ROLES = ("admin", "analyst")
 
 # bcrypt cost factor. 12 is the common default in 2024 and costs roughly 0.3 s per hash.
 BCRYPT_ROUNDS = int(os.getenv("BCRYPT_ROUNDS", "12"))
@@ -137,11 +138,11 @@ def seed_users(session: Session) -> int:
     session.add_all(
         [
             User(username=admin_user, password_hash=hash_password(admin_pw), role="admin"),
-            User(username=analyst_user, password_hash=hash_password(analyst_pw), role="user"),
+            User(username=analyst_user, password_hash=hash_password(analyst_pw), role="analyst"),
         ]
     )
     session.flush()
-    logger.info("Seeded users '%s' (admin) and '%s' (user)", admin_user, analyst_user)
+    logger.info("Seeded users '%s' (admin) and '%s' (analyst)", admin_user, analyst_user)
     return 2
 
 

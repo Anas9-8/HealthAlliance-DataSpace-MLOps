@@ -68,6 +68,16 @@ reviewer does not have to discover these by reading the code. Numbers trace to
 - DVC is deliberately not installed in the Airflow image and the DAGs do not call it. Data
   versioning happens at the repository level with `dvc repro`.
 
+## Monitoring
+
+- Prometheus scrapes one target, the API metrics endpoint. The database and MLflow are not
+  scraped, because neither exposes a Prometheus endpoint without an extra component:
+  postgres_exporter for the database, `--expose-prometheus` for MLflow. Four alert rules that
+  query those series are kept in the rules file but disabled.
+- The Grafana dashboard JSON is imported by hand. Nothing provisions it automatically, so a
+  fresh Grafana starts empty.
+- No Alertmanager is deployed, so the alert rules evaluate but nothing is delivered anywhere.
+
 ## Infrastructure
 
 - The Kubernetes manifests are validated against the upstream schemas and applied to an
@@ -81,7 +91,9 @@ reviewer does not have to discover these by reading the code. Numbers trace to
   plan has been run against real infrastructure, because the AWS provider authenticates before
   it can refresh.
 - The GDPR and HIPAA documents under `docs/` describe intended handling. They are not an audit
-  and no certification exists.
+  and no certification exists. Each section now says which parts are implemented and which are
+  policy: the audit trail is real and in PostgreSQL, the retention periods are not enforced by
+  any code, and nothing ships logs to CloudWatch.
 - The Dockerfile base image is not pinned to a digest.
 
 ## Security

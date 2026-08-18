@@ -266,7 +266,7 @@ def test_create_user_rejects_invalid_role():
 def test_create_user_rejects_short_password():
     r = client.post(
         "/api/v1/admin/users",
-        json={"username": "shorty", "password": "abc", "role": "user"},
+        json={"username": "shorty", "password": "abc", "role": "analyst"},
         headers=_bearer("admin", "admin123"),
     )
     assert r.status_code == 422
@@ -468,7 +468,7 @@ def test_token_from_another_secret_is_rejected():
 def test_created_user_can_log_in_and_has_the_given_role():
     created = client.post(
         "/api/v1/admin/users",
-        json={"username": "new-analyst", "password": "another-good-password", "role": "user"},
+        json={"username": "new-analyst", "password": "another-good-password", "role": "analyst"},
         headers=_bearer("admin", "admin123"),
     )
     assert created.status_code == 201
@@ -476,7 +476,7 @@ def test_created_user_can_log_in_and_has_the_given_role():
         "/api/v1/auth/login",
         json={"username": "new-analyst", "password": "another-good-password"},
     ).json()
-    assert login["role"] == "user"
+    assert login["role"] == "analyst"
     assert (
         client.get(
             "/api/v1/admin/users", headers=_bearer("new-analyst", "another-good-password")
@@ -488,7 +488,7 @@ def test_created_user_can_log_in_and_has_the_given_role():
 def test_duplicate_username_is_rejected():
     r = client.post(
         "/api/v1/admin/users",
-        json={"username": "admin", "password": "another-good-password", "role": "user"},
+        json={"username": "admin", "password": "another-good-password", "role": "analyst"},
         headers=_bearer("admin", "admin123"),
     )
     assert r.status_code == 409
@@ -497,7 +497,7 @@ def test_duplicate_username_is_rejected():
 def test_deleted_user_can_no_longer_log_in():
     client.post(
         "/api/v1/admin/users",
-        json={"username": "temp-user", "password": "temp-user-password", "role": "user"},
+        json={"username": "temp-user", "password": "temp-user-password", "role": "analyst"},
         headers=_bearer("admin", "admin123"),
     )
     with session_scope() as session:
