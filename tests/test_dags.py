@@ -39,7 +39,7 @@ def test_the_expected_dags_are_present(dag_bag):
 
 @pytest.mark.parametrize("dag_id", sorted(EXPECTED_DAG_IDS))
 def test_dag_is_valid_and_has_tasks(dag_bag, dag_id):
-    dag = dag_bag.get_dag(dag_id)
+    dag = dag_bag.dags[dag_id]
     assert dag is not None
     assert len(dag.tasks) > 0
     dag.validate()
@@ -47,7 +47,7 @@ def test_dag_is_valid_and_has_tasks(dag_bag, dag_id):
 
 @pytest.mark.parametrize("dag_id", sorted(EXPECTED_DAG_IDS))
 def test_dag_has_retries_and_an_owner(dag_bag, dag_id):
-    dag = dag_bag.get_dag(dag_id)
+    dag = dag_bag.dags[dag_id]
     for task in dag.tasks:
         assert task.owner == "healthalliance"
         assert task.retries >= 1

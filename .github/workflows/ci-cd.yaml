@@ -125,18 +125,23 @@ jobs:
   dag-integrity:
     name: Airflow DAG integrity
     runs-on: ubuntu-latest
-    container:
-      image: apache/airflow:2.8.0-python3.11
-      options: --user root
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
 
-    - name: Install what the DAG tasks import
-      run: pip install --no-cache-dir -r airflow/requirements-airflow.txt
+    # The project's own Airflow image is built rather than pip installing into the stock one.
+    # The stock image ships a pip wrapper that refuses to run as root, which is what a
+    # container job runs as, and building here checks airflow/Dockerfile as well.
+    - name: Build the Airflow image
+      run: docker build -f airflow/Dockerfile -t healthalliance-airflow:ci .
 
+    # --entrypoint is overridden because the image entrypoint prefixes every command with
+    # `airflow`, which would turn this into `airflow python ...`.
     - name: Parse and validate the DAGs
-      run: python scripts/check_dags.py
+      run: |
+        docker run --rm --entrypoint python \
+          -v "$PWD:/opt/airflow/project:ro" healthalliance-airflow:ci \
+          /opt/airflow/project/scripts/check_dags.py
 
   aws-configured:
     name: Check for AWS credentials

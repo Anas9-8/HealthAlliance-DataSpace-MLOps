@@ -34,7 +34,9 @@ def main() -> int:
         return 1
 
     for dag_id in sorted(found):
-        dag = dag_bag.get_dag(dag_id)
+        # dag_bag.dags is the parsed result. get_dag() would query the Airflow metadata
+        # database, which a parse check has no reason to need.
+        dag = dag_bag.dags[dag_id]
         dag.validate()
         print(f"OK {dag_id}: {len(dag.tasks)} tasks, schedule {dag.schedule_interval}")
 
