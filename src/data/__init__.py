@@ -28,7 +28,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from fhir.resources.R4B.patient import Patient as FHIRPatient
 from pydantic import ValidationError
 
 FEATURE_COLUMNS = [
@@ -53,6 +52,24 @@ FHIR_ID_MAX_LENGTH = 64
 # Layer 3: the ingestion profile. These elements are optional in FHIR and required here.
 FHIR_REQUIRED_FIELDS = ["resourceType", "id", "gender", "birthDate"]
 EARLIEST_PLAUSIBLE_BIRTH_YEAR = 1870
+
+_patient_model: Any = None
+
+
+def _fhir_patient_model() -> Any:
+    """Return the generated R4B Patient model, importing it on first use.
+
+    Building the generated models costs about 20 seconds of CPU. Importing them at module
+    import time made every process that touches src.data pay that before it could do anything,
+    which was long enough for the Kubernetes liveness probe to kill an API pod during startup.
+    Only the ingest path needs the model, so it is loaded when that path is first taken.
+    """
+    global _patient_model
+    if _patient_model is None:
+        from fhir.resources.R4B.patient import Patient
+
+        _patient_model = Patient
+    return _patient_model
 
 
 def load_patient_data(filepath: str) -> pd.DataFrame:
@@ -90,7 +107,7 @@ def validate_fhir_structure(record: Any) -> list[str]:
         got = record.get("resourceType")
         return [f"structure: resourceType must be '{FHIR_RESOURCE_TYPE}', got '{got}'"]
     try:
-        FHIRPatient.model_validate(record)
+        _fhir_patient_model().model_validate(record)
     except ValidationError as exc:
         return [_format_pydantic_error(error) for error in exc.errors()]
     except (TypeError, ValueError) as exc:

@@ -21,6 +21,35 @@ spec:
         runAsNonRoot: true
         runAsUser: 1000
         fsGroup: 1000
+      # The API opens a database connection while it starts and exits if that fails. The image
+      # runs four Uvicorn workers, so a failing worker is respawned by the master rather than
+      # taking the container down: the pod stays Running, never becomes ready, and burns CPU
+      # respawning. Applying to a kind cluster reproduced exactly that. The startup probe does
+      # eventually kill it and the retry succeeds, but that costs a restart and two and a half
+      # minutes, so the ordering is made explicit here instead.
+      initContainers:
+      - name: wait-for-postgres
+        # Same image as the database, so the node already has it and pg_isready is present.
+        image: postgres:15-alpine
+        command:
+        - sh
+        - -c
+        - |
+          # -U is not optional here. The pod runs as UID 1000, which has no entry in this
+          # image's /etc/passwd, so libpq cannot work out a default user name and pg_isready
+          # gives up client side with "no attempt" instead of contacting the server. Any name
+          # will do: the server answers a ping before it authenticates anyone.
+          until pg_isready -h healthalliance-postgres-service -p 5432 -U postgres; do
+            echo "waiting for postgres"
+            sleep 2
+          done
+        resources:
+          requests:
+            memory: "32Mi"
+            cpu: "10m"
+          limits:
+            memory: "64Mi"
+            cpu: "100m"
       containers:
       - name: api
         image: ACCOUNT_ID.dkr.ecr.eu-central-1.amazonaws.com/healthalliance-mlops-app:latest
@@ -65,13 +94,28 @@ spec:
               key: analyst-password
         - name: APP_ENV
           value: "production"
+        # Sized from measurement, not from a guess. The image runs 4 Uvicorn workers, and each
+        # worker holds its own scikit-learn and pandas import graph plus its own copy of the
+        # RandomForest, measured at 174 MiB resident once serving. Four of those plus the
+        # parent do not fit in the 512Mi this used to request, and the cgroup OOM killer took
+        # the workers down during startup, which showed up as a pod that never became ready.
         resources:
           requests:
-            memory: "256Mi"
+            memory: "512Mi"
             cpu: "250m"
           limits:
-            memory: "512Mi"
-            cpu: "500m"
+            memory: "1Gi"
+            cpu: "1000m"
+        # The image imports pandas, scikit-learn and the generated FHIR models, and loads the
+        # model artefact, before it serves. That is slow enough that the liveness probe used
+        # to kill the container mid-start. A startup probe gives it up to 150 seconds and only
+        # then hands over to the liveness probe.
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 5
+          failureThreshold: 30
         livenessProbe:
           httpGet:
             path: /health

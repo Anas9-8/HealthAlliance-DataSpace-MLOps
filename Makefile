@@ -1,4 +1,5 @@
-.PHONY: setup env test test-postgres lint format run up down data train dvc-repro k8s-validate tf-validate ci-lint clean
+.PHONY: setup env test test-postgres lint format run up down data train dvc-repro k8s-validate \
+	kind-smoke tf-validate ci-lint clean
 
 # Create a virtual environment and install dependencies.
 setup: env
@@ -62,6 +63,12 @@ dvc-repro:
 # Validate every Kubernetes manifest against the upstream schemas.
 k8s-validate:
 	scripts/validate_k8s.sh
+
+# Apply every manifest to an ephemeral kind cluster and wait for the workloads to be ready.
+# A higher bar than k8s-validate: a real API server accepts the objects and real controllers
+# act on them. Needs docker, kind and kubectl. Creates the cluster and deletes it again.
+kind-smoke:
+	scripts/kind_smoke.sh
 
 # Format-check, validate and lint the Terraform. Never talks to AWS.
 tf-validate:

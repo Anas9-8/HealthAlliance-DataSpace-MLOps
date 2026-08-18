@@ -105,8 +105,9 @@ Every number here was produced by running the code. Full detail with pointers is
 - Two MLflow runs and two registered model versions exist, one from the CLI and one from the
   Airflow DAG.
 - Both Airflow DAGs parse and have been run end to end with state `success`.
-- kubeconform validates 23 Kubernetes resources across 13 files with zero errors. These are
-  manifests. They have not been deployed.
+- kubeconform validates 24 Kubernetes resources across 13 files with zero errors, and
+  `make kind-smoke` applies them to an ephemeral kind cluster, waits for the workloads and
+  curls the API from inside it. They have not been deployed to EKS or any cloud account.
 - The suite has 171 tests. 167 pass in the project virtualenv and 4 DAG tests run in the Airflow
   image. Line coverage of `src` is 89 percent.
 - The API exposes 16 routes and 6 custom Prometheus metrics.

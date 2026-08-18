@@ -281,3 +281,6 @@ data/*.db-journal
 .dvc/cache
 .dvc/tmp
 .dvc/config.local
+
+# Scratch directory for the kind smoke test image tarballs
+.kind-tmp/

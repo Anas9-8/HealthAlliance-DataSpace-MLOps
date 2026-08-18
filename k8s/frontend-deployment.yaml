@@ -20,6 +20,11 @@ spec:
         - name: frontend
           image: healthalliance-mlops-frontend:latest
           imagePullPolicy: Always
+          env:
+            # nginx proxies /api to this host. In compose it defaults to the compose service
+            # name; here it has to be the Kubernetes Service.
+            - name: API_UPSTREAM
+              value: "http://healthalliance-api-service"
           ports:
             - containerPort: 80
           resources:

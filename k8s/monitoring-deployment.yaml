@@ -1,3 +1,13 @@
+# Prometheus and Grafana live in their own namespace. It is declared here because these are
+# the only objects that use it, and applying them without it fails with "namespaces
+# \"monitoring\" not found".
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    app.kubernetes.io/part-of: healthalliance
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:

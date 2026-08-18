@@ -126,8 +126,9 @@ Role and RoleBinding covering exactly the verbs the CI deploy job runs. The Role
 wildcards and cannot read or delete Secrets.
 
 ```
-make k8s-validate    # 23 resources found in 13 files - Valid: 23, Invalid: 0, Errors: 0
+make k8s-validate    # 24 resources found in 13 files - Valid: 24, Invalid: 0, Errors: 0
 pytest tests/test_k8s_manifests.py   # 19 cross-manifest checks
+make kind-smoke      # applied to a real API server, workloads reached ready
 ```
 
 The HPA is `autoscaling/v2`, targets the Deployment that exists, scales 3 to 10 on CPU at 70
@@ -337,7 +338,8 @@ Every check below was executed. Results are as printed.
 | MLflow run and registry | `make train` and the DAG | versions 1 and 2, ROC-AUC 0.6319 |
 | Airflow DAG parse | `scripts/check_dags.py` | both DAGs OK |
 | Airflow DAG run | `airflow dags test` on both | state success on both |
-| Kubernetes manifests | `make k8s-validate` | 23 resources, 13 files, 0 errors |
+| Kubernetes manifests | `make k8s-validate` | 24 resources, 13 files, 0 errors |
+| Kubernetes workloads | `make kind-smoke` | applied to kind, database and API rolled out, `/health/ready` answered `database up, model loaded` |
 
 The one skipped test is `tests/test_dags.py`, which skips when Airflow is not installed in the
 project virtualenv. Its four assertions run in the Airflow image, and CI covers the same ground

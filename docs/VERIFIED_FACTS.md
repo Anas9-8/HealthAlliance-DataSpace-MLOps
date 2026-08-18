@@ -177,14 +177,30 @@ Environment used for the runs: Python 3.11.9 on Linux, Docker 29.6.1, PostgreSQL
 
 ## Kubernetes
 
-These are manifests. They have been validated. They have not been deployed. There is no
-cluster, no live URL and no uptime to report.
+These are manifests. They have been validated, and they have been applied to an ephemeral
+local cluster and seen to run. They have never been applied to EKS or to any cloud account.
+There is no permanent cluster, no live URL and no uptime to report.
 
-- `k8s/` holds 14 manifest files plus a Prometheus scrape config.
+- `k8s/` holds 14 manifest files, a Prometheus scrape config, and the `kustomization.yaml`
+  that lists the deployable set.
   Check: `ls k8s/`.
-- kubeconform validates 23 resources across 13 files against Kubernetes 1.28 with zero errors.
+- kubeconform validates 24 resources across 13 files against Kubernetes 1.28 with zero errors.
   `secrets-template.yaml` is skipped because it is documentation of the Secret schema.
   Check: `make k8s-validate`.
+- Every manifest applies to a real API server, and the workloads it describes reach ready.
+  `make kind-smoke` builds the two images, creates a kind cluster, installs the ServiceMonitor
+  CRD, applies the `deploy/kind` overlay, and waits for the database and API Deployments to
+  roll out. It then asserts the HPA, both ServiceAccounts, the Role, the RoleBinding, the
+  ServiceMonitor and the Ingress exist, and finally curls the API from a pod inside the
+  cluster. The API answers `{"status":"ready","database":"up","model":"loaded"}`, so the
+  database was reachable and the model artefact loaded. The cluster is deleted afterwards.
+  Check: `make kind-smoke`.
+- The API container will not start before PostgreSQL accepts connections, so the Deployment
+  waits for it in an init container. Without that wait the pod stays `Running` and never
+  becomes ready: the API exits during startup, and because the image runs four Uvicorn workers
+  the master respawns the failed worker instead of the container exiting. This was found by
+  running `make kind-smoke`, not by reading the manifest.
+  Check: `kubectl get pod -l app=healthalliance-api` during a `KEEP_CLUSTER=1` run.
 - RBAC is defined in `k8s/rbac.yaml`: a `healthalliance-api` ServiceAccount with no rules and
   no mounted token, and a `healthalliance-deployer` ServiceAccount with a Role and RoleBinding
   covering exactly the verbs the CI deploy job uses.
@@ -239,8 +255,9 @@ cluster, no live URL and no uptime to report.
   `test_dags.py` 4.
 - Black, Flake8 and Mypy pass on `src`, `tests`, `scripts` and `airflow`.
   Check: `make lint`.
-- CI runs four gates before building: the suite against PostgreSQL, kubeconform over the
-  manifests, the DAG integrity check, and the lint workflow.
+- CI runs six gates before building: the suite against PostgreSQL, kubeconform over the
+  manifests, the kind smoke test that applies them to a real cluster, the Terraform check,
+  the DAG integrity check, and the lint workflow.
   Check: `.github/workflows/ci-cd.yaml` and `.github/workflows/code-quality.yaml`.
 - The `build` and `deploy` jobs only run when both `AWS_ACCESS_KEY_ID` and
   `AWS_SECRET_ACCESS_KEY` are set as repository secrets. No secrets are configured for this

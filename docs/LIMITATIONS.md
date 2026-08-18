@@ -59,8 +59,14 @@ reviewer does not have to discover these by reading the code. Numbers trace to
 
 ## Infrastructure
 
-- The Kubernetes manifests are validated against the upstream schemas. They have never been
-  applied to a cluster. There is no deployment, no VPN, no live URL and no uptime.
+- The Kubernetes manifests are validated against the upstream schemas, and `make kind-smoke`
+  applies them to an ephemeral local kind cluster and waits for the workloads to be ready. That
+  is a local cluster on one node with one API replica. They have never been applied to EKS or
+  to any cloud account, and there is no permanent deployment, no VPN, no live URL and no
+  uptime.
+- The kind run replaces three things the real manifests cannot use locally: the ECR image
+  references, the `gp2` storage class, and the replica counts. Everything else, including the
+  RBAC, the HPA, the ServiceMonitor and the Ingress, is applied exactly as it is written.
 - The Terraform files have not been applied and are not validated in CI.
 - The GDPR and HIPAA documents under `docs/` describe intended handling. They are not an audit
   and no certification exists.
@@ -95,5 +101,5 @@ reviewer does not have to discover these by reading the code. Numbers trace to
    an artefact.
 4. Run Airflow on a real executor with PostgreSQL behind it, and let the DAGs run on schedule
    long enough to have history.
-5. Apply the infrastructure once, to a throwaway cluster, so the manifests move from validated
-   to exercised.
+5. Apply the Terraform once, to a throwaway account, so the infrastructure moves from
+   validated to exercised the way the Kubernetes manifests now have with `make kind-smoke`.
