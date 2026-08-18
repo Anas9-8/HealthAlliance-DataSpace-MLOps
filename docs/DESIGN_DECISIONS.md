@@ -182,3 +182,78 @@ Reason: reviewers can run everything locally, while the infra code shows the int
 manifests are now validated in CI by kubeconform, so they are known to be well formed.
 
 Trade-off: validated is not deployed. The Terraform is still unexercised.
+
+## 14. FHIR validation is layered, and each layer says which one it is
+
+Decision: structural conformance comes from the `fhir.resources` R4B models, generated from the
+published StructureDefinitions. Two spec rules the generated models do not enforce are added on
+top. A local ingestion profile is a third layer, and its errors are prefixed `profile:`.
+
+Alternative: keep the four-field check, or present the whole thing as "FHIR validation".
+
+Reason: R4B `Patient` has no required elements, so a bare `{"resourceType": "Patient"}` is
+perfectly conformant and useless to this project. Conflating the specification with what this
+project needs would have made both claims vague. Separating them means the error message tells
+you whether FHIR rejected your record or HealthAlliance did.
+
+Trade-off: three layers to understand instead of one function. The generated models also cost
+about 20 seconds to build, which is why they load on first use rather than at import.
+
+## 15. MinIO holds the payloads, PostgreSQL holds the index
+
+Decision: the ingestion DAG writes the FHIR payload to the object store and one structured row
+per accepted record to PostgreSQL, carrying the object key.
+
+Alternative: put the payloads in PostgreSQL as JSONB, or leave the object store as the only
+record of what arrived.
+
+Reason: object stores are the right home for immutable documents and the wrong home for
+queries. "How many records did UKHD send last week" should not require listing a bucket. The
+row makes ingestion history queryable and the object key keeps it traceable to the bytes.
+
+Trade-off: two stores to keep consistent. The DAG writes the object first and the row second,
+so a crash between them leaves an object with no row, which is the safer direction.
+
+## 16. The Airflow DAG reflects the ingestion table rather than declaring it
+
+Decision: the DAG reads the table definition from the database with SQLAlchemy reflection.
+
+Alternative: import the SQLAlchemy models from `src.db`, or redeclare the table in the DAG.
+
+Reason: Airflow 2.8 pins SQLAlchemy below 2.0, and `src.db` uses the 2.0 declarative API, so
+the models cannot be imported there. Redeclaring the table would create a second definition
+that drifts. Reflection keeps one owner for the schema, which is the API.
+
+Trade-off: the DAG needs the schema to already exist. It fails with a message naming
+`scripts/init_db.py` when it does not, and compose orders the API before Airflow.
+
+## 17. The manifests are applied to a throwaway cluster, not just schema checked
+
+Decision: `scripts/kind_smoke.sh` creates a kind cluster, applies every manifest, waits for the
+database and API to become ready, asserts the RBAC and autoscaler objects exist, and deletes the
+cluster. CI runs it on every push.
+
+Alternative: keep kubeconform alone, which validates each document against its schema.
+
+Reason: a schema check cannot see a namespace that no manifest creates, a hostname the API
+server rejects, or a memory limit too small for the image it points at. All three were present
+and all three were found the first time the manifests met a real API server.
+
+Trade-off: the job is slow, a few minutes, because it builds and side loads a large image. One
+node also means it proves readiness rather than scaling, and the overlay has to change five
+things for a single-node cluster. Each of those five is listed in the overlay.
+
+## 18. API pod resources are sized from a measurement
+
+Decision: request 512Mi and 250m CPU, limit 1Gi and 1000m, with a startup probe allowing 150
+seconds.
+
+Alternative: keep the round numbers that were there, 256Mi request and 512Mi limit.
+
+Reason: those numbers were never checked against the image. The image runs 4 Uvicorn workers,
+each worker holds its own scikit-learn and pandas import graph and its own copy of the
+RandomForest, and one measures 174 MiB resident. Four of those never fit 512Mi. The cgroup OOM
+killer took the workers down during startup and the pod never became ready.
+
+Trade-off: the pod now asks for twice the memory it used to, which is the honest cost of the
+worker count the image ships with. Running fewer workers would be the other way to close it.

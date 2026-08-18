@@ -1,6 +1,7 @@
 # Verified Facts
 
-Every statement here was produced by running the code on the `feature/close-claims` branch.
+Every statement here was produced by running the code on the `feature/close-remaining-gaps`
+branch.
 Each entry names the test or command that re-checks it. Use only these statements when
 describing the project.
 
@@ -105,16 +106,49 @@ Environment used for the runs: Python 3.11.9 on Linux, Docker 29.6.1, PostgreSQL
 
 ## FHIR validation
 
-- `validate_fhir_patient` checks that `resourceType` is `Patient`, that `id` matches the FHIR
-  id type `[A-Za-z0-9-.]{1,64}`, that `gender` is in the AdministrativeGender value set, and
-  that `birthDate` is a FHIR date of any of the three precisions, is a real calendar date, is
-  not in the future and is not before 1870. It returns every problem it finds, not just the
-  first. Check: the `FHIR_*` constants in `src/data/__init__.py`.
-- Nothing else in the resource is checked. Extensions, contained resources, identifiers, names
-  and addresses are not validated.
-- `POST /api/v1/data/ingest` rejects invalid records at the boundary and returns the reason per
-  record. Check: `pytest tests/test_api.py -k ingest`, 46 assertions covering valid and invalid
-  records live in `tests/test_data.py`.
+Validation runs in three layers. Only the first is the specification talking, and the error
+messages say which layer rejected a record.
+
+- Layer 1 is structural conformance to the FHIR R4B `Patient` StructureDefinition, using the
+  models `fhir.resources` generates from the published definitions. It enforces element names,
+  element types, cardinality and the primitive patterns, and rejects any element the resource
+  does not define. Check: `FHIR_RELEASE` and `validate_fhir_structure` in `src/data/__init__.py`,
+  and `fhir.resources==8.0.0` in `requirements.txt`.
+- Layer 2 adds two spec rules the generated model does not enforce: the required
+  AdministrativeGender binding on `Patient.gender`, and the 64 character bound on the FHIR id
+  type. Check: `pytest tests/test_data.py::test_id_longer_than_the_fhir_bound_is_rejected`.
+- Layer 3 is the HealthAlliance ingestion profile. R4B `Patient` has no required elements, so
+  `{"resourceType": "Patient"}` is a conformant Patient. This project requires `id`, `gender`
+  and `birthDate` to build a feature row, and labels those errors `profile:` rather than
+  presenting them as FHIR rules.
+  Check: `pytest tests/test_data.py::test_a_bare_patient_is_structurally_conformant_but_not_ingestable`.
+- Rejections seen in the tests include an unknown element, a nested element of the wrong type
+  reported as `name.0.family`, a birthDate that is not a FHIR date, a gender outside the value
+  set and a gender of the wrong type. Check: `pytest tests/test_data.py` (50 tests).
+- What is still not done: no terminology server is consulted, no StructureDefinition beyond the
+  base Patient is applied, no Bundle or reference resolution happens, and no FHIRPath invariant
+  is evaluated. Check: the module docstring in `src/data/__init__.py`.
+- The generated models cost about 20 seconds to build, so they are imported on first use rather
+  than at module import. Check: `_fhir_patient_model` in `src/data/__init__.py`.
+
+## Ingestion is indexed in PostgreSQL
+
+- An accepted Patient resource creates one row in `ingested_records`. A rejected one creates
+  nothing. Check: `pytest tests/test_db.py::test_accepted_record_creates_a_row` and
+  `test_rejected_record_creates_no_row`.
+- The row carries the resource type and id, the institution, gender, birth date, a stable
+  payload hash, the source, the caller and a timestamp. For records written by the Airflow DAG
+  it also carries the object key of the MinIO object holding the payload.
+  Check: the `IngestedRecord` model in `src/db/__init__.py`.
+- The two stores have distinct jobs. MinIO holds the FHIR payloads. PostgreSQL holds the
+  queryable index over them, plus the user accounts and the prediction audit trail.
+- A live DAG run indexed 15 accepted records across three institutions and left the 3 rejected
+  ones out. Check: `docker compose exec airflow airflow dags test fhir_data_ingestion 2026-08-19`
+  then `SELECT institution_id, count(*) FROM ingested_records GROUP BY institution_id;`
+- `GET /api/v1/data/ingested` returns the index, newest first, filterable by institution.
+  Check: `pytest tests/test_db.py::test_ingested_records_are_queryable_by_institution`.
+- If the index cannot be written, ingestion returns 503 rather than reporting success.
+  Check: `pytest tests/test_db.py::test_ingest_returns_503_when_the_index_cannot_be_written`.
 
 ## MLflow
 
@@ -177,37 +211,51 @@ Environment used for the runs: Python 3.11.9 on Linux, Docker 29.6.1, PostgreSQL
 
 ## Kubernetes
 
-These are manifests. They have been validated. They have not been deployed. There is no
-cluster, no live URL and no uptime to report.
+The manifests are validated against the schemas and applied to a real, ephemeral cluster in
+CI. They have never been applied to a persistent or cloud cluster. There is no live URL and no
+uptime figure.
 
-- `k8s/` holds 14 manifest files plus a Prometheus scrape config.
+- `k8s/` holds 15 manifest files plus a Prometheus scrape config.
   Check: `ls k8s/`.
-- kubeconform validates 23 resources across 13 files against Kubernetes 1.28 with zero errors.
-  `secrets-template.yaml` is skipped because it is documentation of the Secret schema.
+- kubeconform validates 24 resources across 13 files against Kubernetes 1.28 with zero errors.
   Check: `make k8s-validate`.
+- Every manifest is then applied to a kind cluster created for the run and deleted afterwards.
+  The database and API Deployments have to reach a ready state, and the API has to answer
+  `GET /health/ready` from inside the cluster, which it does with
+  `{"status":"ready","database":"up","model":"loaded"}`. That proves the API pod reached the
+  PostgreSQL pod through the Service.
+  Check: `scripts/kind_smoke.sh`, and the `kind-cluster` job in `.github/workflows/ci-cd.yaml`.
+- The overlay in `deploy/kind/` changes exactly five things and lists them: the two image
+  references, the storage class, the replica count, the image pull policy and the HPA floor.
+  Everything else is the manifest as written. Check: `deploy/kind/kustomization.yaml`.
+- Applying for real found four defects that schema validation cannot see:
+  the `monitoring` namespace was used but never created; the Ingress placeholder hosts were not
+  valid RFC 1123 names so the API server rejected the object; the frontend image hardcoded the
+  compose hostname as its nginx upstream; and the API pod never became ready because four
+  Uvicorn workers do not fit a 512Mi limit.
+  Check: the commit message of `a003e1c`.
+- API pod resources are sized from measurement. One serving worker is 174 MiB resident, the
+  image runs 4 workers, so the container requests 512Mi and 250m CPU and is limited to 1Gi and
+  1000m. Check: the comment above `resources` in `k8s/api-deployment.yaml`.
+- A startup probe allows 150 seconds for the first start before the liveness probe takes over.
+  Check: `startupProbe` in `k8s/api-deployment.yaml`.
 - RBAC is defined in `k8s/rbac.yaml`: a `healthalliance-api` ServiceAccount with no rules and
   no mounted token, and a `healthalliance-deployer` ServiceAccount with a Role and RoleBinding
-  covering exactly the verbs the CI deploy job uses.
-  Check: `pytest tests/test_k8s_manifests.py`.
+  covering exactly the verbs the CI deploy job uses. All four objects are accepted by the
+  cluster. Check: the assertions in `scripts/kind_smoke.sh` and `pytest tests/test_k8s_manifests.py`.
 - The Role grants no wildcards and cannot read or delete Secrets.
-  Check: `tests/test_k8s_manifests.py::test_deployer_role_grants_no_wildcards` and
-  `test_deployer_role_cannot_read_or_delete_secrets`.
-- The HorizontalPodAutoscaler is `autoscaling/v2`, targets the `healthalliance-api` Deployment
-  that exists in the same directory, scales between 3 and 10 replicas on CPU at 70 percent and
-  memory at 80 percent, and the target container declares both matching resource requests.
-  Check: `tests/test_k8s_manifests.py::test_hpa_targets_a_deployment_that_exists` and the two
-  tests after it.
-- The API readiness probe points at `/health/ready`, which checks the database and the loaded
-  model. Check: `k8s/api-deployment.yaml` and
-  `tests/test_k8s_manifests.py::test_api_probes_point_at_endpoints_the_service_exposes`.
+  Check: `tests/test_k8s_manifests.py::test_deployer_role_grants_no_wildcards`.
+- The HorizontalPodAutoscaler is `autoscaling/v2`, targets the `healthalliance-api` Deployment,
+  scales between 3 and 10 replicas on CPU at 70 percent and memory at 80 percent, and the
+  cluster accepts it. Check: the HPA assertions in `scripts/kind_smoke.sh`.
 
 ## API surface
 
-- The API exposes 16 routes.
+- The API exposes 17 routes.
   Check: `grep '@app\.' src/api/main.py`. They are `GET /`, `GET /health`,
   `GET /health/ready`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`,
   `POST /api/v1/predict`, `GET /api/v1/predictions`, `GET /api/v1/institutions`,
-  `POST /api/v1/data/ingest`, `GET /api/v1/admin/users`, `POST /api/v1/admin/users`,
+  `POST /api/v1/data/ingest`, `GET /api/v1/data/ingested`, `GET /api/v1/admin/users`, `POST /api/v1/admin/users`,
   `DELETE /api/v1/admin/users/{user_id}`, `POST /api/v1/admin/retrain`,
   `GET /api/v1/admin/retrain/status`, `GET /api/v1/services`, `GET /api/v1/model/info`.
 - `GET /health` reports process liveness. `GET /health/ready` reports whether the database
@@ -228,19 +276,20 @@ cluster, no live URL and no uptime to report.
 
 ## Tests and tooling
 
-- The suite has 171 tests. 167 run in the project virtualenv and pass. 4 are DAG integrity
+- The suite has 184 tests. 180 run in the project virtualenv and pass. 4 are DAG integrity
   tests that skip unless Airflow is installed, and they are covered in CI by the
   `dag-integrity` job.
   Check: `pytest tests/ -q`.
 - Line coverage of `src` is 89 percent.
   Check: `pytest tests/ --cov=src`.
-- Per file: `test_api.py` 57, `test_data.py` 46, `test_models.py` 20,
-  `test_k8s_manifests.py` 19, `test_auth.py` 14, `test_db.py` 6, `test_pipelines.py` 5,
+- Per file: `test_api.py` 60, `test_data.py` 50, `test_models.py` 20,
+  `test_k8s_manifests.py` 19, `test_auth.py` 14, `test_db.py` 12, `test_pipelines.py` 5,
   `test_dags.py` 4.
 - Black, Flake8 and Mypy pass on `src`, `tests`, `scripts` and `airflow`.
   Check: `make lint`.
-- CI runs four gates before building: the suite against PostgreSQL, kubeconform over the
-  manifests, the DAG integrity check, and the lint workflow.
+- CI runs six gates before building: the suite against PostgreSQL, kubeconform over the
+  manifests, a kind cluster that applies every manifest and waits for ready, the DAG integrity
+  check, terraform validate with tflint, and the lint workflow.
   Check: `.github/workflows/ci-cd.yaml` and `.github/workflows/code-quality.yaml`.
 - The `build` and `deploy` jobs only run when both `AWS_ACCESS_KEY_ID` and
   `AWS_SECRET_ACCESS_KEY` are set as repository secrets. No secrets are configured for this
@@ -261,6 +310,26 @@ cluster, no live URL and no uptime to report.
 - `infra/terraform/` contains 13 `.tf` files. They are flat configuration files with no
   reusable `module` blocks, and they have not been applied.
   Check: `ls infra/terraform/*.tf` and `grep -r 'module "' infra/terraform`.
+
+## Terraform
+
+The configuration is formatted, valid and lint clean. It has never been applied, and no plan
+has been run against real infrastructure.
+
+- `infra/terraform/` contains 13 `.tf` files with no reusable `module` blocks.
+  Check: `ls infra/terraform/*.tf` and `grep -r 'module "' infra/terraform`.
+- `terraform fmt -check -recursive`, `terraform init -backend=false` and `terraform validate`
+  all pass, and tflint reports nothing. Check: `make tf-validate`, and the `terraform` job in
+  `.github/workflows/ci-cd.yaml`.
+- Getting there fixed three real problems tflint found: the `archive` provider was missing from
+  `required_providers` although `lambda.tf` uses it, `demo_mode` was declared but never used and
+  is now wired to the RDS `multi_az` decision its comment described, and `on_premise_cidr` was
+  dead because the VPN uses BGP, so it is removed and the misleading header comment corrected.
+  Check: `git show ba43aab`.
+- `terraform fmt` reformatted 7 files.
+- `terraform plan` is not run anywhere. The AWS provider authenticates before it can refresh, so
+  a plan needs real credentials. Running it with empty credentials fails with
+  "No valid credential sources found". Check: the comment in `scripts/validate_terraform.sh`.
 
 ## Frontend
 

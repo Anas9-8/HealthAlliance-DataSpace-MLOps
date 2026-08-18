@@ -23,9 +23,10 @@ reviewer does not have to discover these by reading the code. Numbers trace to
 - The dataset is US hospital data from 1999 to 2008. The project is framed around three German
   institutions. The data is a stand-in, not their data.
 - No real institution feed exists. The ingestion DAG generates synthetic FHIR records.
-- FHIR validation covers `resourceType`, `id`, `gender` and `birthDate` only. It does not
-  validate extensions, contained resources, identifiers, names, addresses or any other element,
-  and it is not a conformance check against a StructureDefinition.
+- FHIR validation checks the base R4B `Patient` StructureDefinition, the AdministrativeGender
+  binding and a local ingestion profile. It does not consult a terminology server for any other
+  binding, apply any profile beyond the base definition, resolve Bundles or references, or
+  evaluate FHIRPath invariants. Only Patient is validated; no other resource type is accepted.
 
 ## Persistence and state
 
@@ -37,6 +38,16 @@ reviewer does not have to discover these by reading the code. Numbers trace to
 - There is no schema migration tool. Tables are created from the SQLAlchemy models at startup.
   See `docs/DESIGN_DECISIONS.md` for why, and what would have to change first.
 - The audit trail is append only by convention. Nothing in the database enforces it.
+
+## Ingestion
+
+- The ingestion index records that a resource arrived and where its payload is. It does not
+  store the payload, and nothing reads the index back into the model pipeline yet.
+- Repeated ingestion of the same resource creates another row. The table is an append-only log
+  of ingestion events, not a deduplicated patient master index.
+- The Airflow DAG reflects the `ingested_records` table rather than declaring it, because the
+  Airflow image ships SQLAlchemy 1.4 and the API declares the schema with SQLAlchemy 2 models.
+  The API, or `scripts/init_db.py`, must have created the schema first.
 
 ## Data versioning
 
@@ -59,9 +70,16 @@ reviewer does not have to discover these by reading the code. Numbers trace to
 
 ## Infrastructure
 
-- The Kubernetes manifests are validated against the upstream schemas. They have never been
-  applied to a cluster. There is no deployment, no VPN, no live URL and no uptime.
-- The Terraform files have not been applied and are not validated in CI.
+- The Kubernetes manifests are validated against the upstream schemas and applied to an
+  ephemeral kind cluster in CI, where the database and API Deployments must reach a ready
+  state. They have never been applied to a persistent or cloud cluster. There is no deployment,
+  no VPN, no live URL and no uptime.
+- The kind run uses one node, so it exercises scheduling and readiness, not scaling. The HPA
+  object is applied and accepted, but no scaling event is triggered and no metrics-server is
+  installed, so the autoscaler never actually scales anything in CI.
+- The Terraform is formatted, valid and tflint clean in CI. It has never been applied, and no
+  plan has been run against real infrastructure, because the AWS provider authenticates before
+  it can refresh.
 - The GDPR and HIPAA documents under `docs/` describe intended handling. They are not an audit
   and no certification exists.
 - The Dockerfile base image is not pinned to a digest.
@@ -95,5 +113,6 @@ reviewer does not have to discover these by reading the code. Numbers trace to
    an artefact.
 4. Run Airflow on a real executor with PostgreSQL behind it, and let the DAGs run on schedule
    long enough to have history.
-5. Apply the infrastructure once, to a throwaway cluster, so the manifests move from validated
-   to exercised.
+5. Run `terraform plan` against a real account once, so the infrastructure moves from valid to
+   known-correct. Validation catches syntax and references; only a plan catches a bad AMI
+   filter or an IAM policy that will not attach.

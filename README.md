@@ -1,6 +1,6 @@
 # HealthAlliance DataSpace MLOps
 
-[![Tests](https://img.shields.io/badge/tests-171-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/tests-184-brightgreen)](tests/)
 [![Coverage](https://img.shields.io/badge/coverage-89%25-brightgreen)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 
@@ -84,7 +84,9 @@ docker compose exec airflow airflow dags test model_retraining 2024-01-01
 
 Other targets: `make test-postgres` runs the suite against PostgreSQL, `make dvc-repro`
 reproduces the data and training pipeline, `make k8s-validate` validates every Kubernetes
-manifest, `make lint` runs Black, Flake8 and Mypy.
+manifest, `scripts/kind_smoke.sh` applies them to a throwaway cluster, `make tf-validate`
+checks the Terraform, `make ci-lint` lints the workflows, and `make lint` runs Black, Flake8
+and Mypy.
 
 ## What is verified
 
@@ -100,16 +102,23 @@ Every number here was produced by running the code. Full detail with pointers is
   503 rather than a silent success.
 - Passwords are bcrypt hashed at cost 12. `JWT_SECRET` has no default and the API will not start
   without it.
-- FHIR Patient records are validated at the ingest boundary on `resourceType`, `id`, `gender`
-  and `birthDate`, and rejected with the specific reason.
+- FHIR Patient records are validated against the generated R4B `Patient` StructureDefinition,
+  plus the AdministrativeGender binding and a documented ingestion profile, and rejected with
+  the specific reason and the layer that rejected them.
+- Every accepted record is indexed in PostgreSQL with a link to the object holding its payload.
+  Rejected records are indexed nowhere.
 - Two MLflow runs and two registered model versions exist, one from the CLI and one from the
   Airflow DAG.
 - Both Airflow DAGs parse and have been run end to end with state `success`.
-- kubeconform validates 23 Kubernetes resources across 13 files with zero errors. These are
-  manifests. They have not been deployed.
-- The suite has 171 tests. 167 pass in the project virtualenv and 4 DAG tests run in the Airflow
-  image. Line coverage of `src` is 89 percent.
-- The API exposes 16 routes and 6 custom Prometheus metrics.
+- kubeconform validates 24 Kubernetes resources across 13 files with zero errors, and CI then
+  applies every manifest to an ephemeral kind cluster where the API reaches a ready state and
+  answers `/health/ready` against the PostgreSQL running beside it. Nothing is deployed to a
+  persistent or cloud cluster.
+- The Terraform is formatted, valid and tflint clean in CI. It has never been applied, and no
+  plan has been run against real infrastructure.
+- The suite has 184 tests. 180 pass in the project virtualenv and 4 DAG tests run in the
+  Airflow image. Line coverage of `src` is 89 percent.
+- The API exposes 17 routes and 6 custom Prometheus metrics.
 
 ## Design decisions
 
@@ -128,12 +137,14 @@ Read [docs/LIMITATIONS.md](docs/LIMITATIONS.md) before drawing conclusions. In s
   probabilities are not calibrated.
 - The data is US hospital data from 1999 to 2008. There is no live institution feed. The
   ingestion DAG generates synthetic FHIR records.
-- FHIR validation covers four fields. It is not a conformance check.
+- FHIR validation covers the base R4B Patient resource. It consults no terminology server,
+  applies no profile beyond the base definition, and evaluates no FHIRPath invariant.
 - Airflow runs standalone on SQLite with the SequentialExecutor, which is a development
   topology.
-- The Kubernetes manifests are validated, not deployed. The Terraform has not been applied.
-  There is no live URL and no uptime to report. The compliance documents describe intended
-  handling, not an audited system.
+- The Kubernetes manifests are applied to a throwaway kind cluster in CI, not to a persistent
+  or cloud cluster. The Terraform is validated but has never been applied. There is no live URL
+  and no uptime to report. The compliance documents describe intended handling, not an audited
+  system.
 
 ## Data versioning
 
