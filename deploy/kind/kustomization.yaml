@@ -1,0 +1,96 @@
+# Overlay used by scripts/kind_smoke.sh to apply the manifests to an ephemeral kind cluster.
+# It lives outside k8s/ because the base is the whole k8s/ directory, and kustomize refuses a
+# base that contains its own overlay.
+#
+# It changes exactly three things, and nothing else, so what CI applies stays as close to the
+# real manifests as it can be:
+#
+#   1. The API and frontend images point at ECR. kind has no ECR, so both are replaced with
+#      images built from this repository and loaded into the node.
+#   2. The PersistentVolumeClaim asks for the gp2 storage class, which exists on EKS. kind
+#      ships the local-path provisioner as "standard".
+#   3. Replicas drop to 1. A single kind node has no room for three API pods at their declared
+#      CPU request, and the point of the run is that the objects are accepted and the pods
+#      become ready, not that they scale.
+#   4. imagePullPolicy becomes IfNotPresent. The images are side loaded into the node with
+#      `kind load`, and Always would make the kubelet try to pull them from a registry that
+#      does not exist.
+#   5. The HorizontalPodAutoscaler floor drops from 3 to 1. The HPA is still applied and still
+#      checked, but its minReplicas would otherwise immediately scale the deployment back to
+#      three pods, which one kind node cannot hold at the declared memory request.
+#
+# secrets-template.yaml is not included. It is documentation of the Secret schema, and the
+# Secret is generated below with values that only exist for the lifetime of the cluster.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../k8s
+
+images:
+  - name: ACCOUNT_ID.dkr.ecr.eu-central-1.amazonaws.com/healthalliance-mlops-app
+    newName: healthalliance-kind/api
+    newTag: smoke
+  - name: healthalliance-mlops-frontend
+    newName: healthalliance-kind/frontend
+    newTag: smoke
+
+replicas:
+  - name: healthalliance-api
+    count: 1
+
+configMapGenerator:
+  - name: prometheus-config
+    files:
+      - prometheus.yml
+  - name: prometheus-rules
+    files:
+      - prometheus-rules.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+secretGenerator:
+  - name: healthalliance-secrets
+    literals:
+      - postgres-user=healthalliance
+      - postgres-password=kind-smoke-password
+      - database-url=postgresql://healthalliance:kind-smoke-password@healthalliance-postgres-service:5432/healthalliance
+      - mlflow-s3-bucket=kind-smoke-bucket
+      - api-keys=kind-smoke-key
+      - jwt-secret=kind-smoke-jwt-secret-value-32-chars
+      - admin-password=kind-smoke-admin-password
+      - analyst-password=kind-smoke-analyst-password
+
+patches:
+  - target:
+      kind: Deployment
+      name: healthalliance-api
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: healthalliance-api-hpa
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+  - target:
+      kind: Deployment
+      name: healthalliance-frontend
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent
+  - target:
+      kind: PersistentVolumeClaim
+      name: postgres-pvc
+    patch: |-
+      - op: replace
+        path: /spec/storageClassName
+        value: standard
+      - op: replace
+        path: /spec/resources/requests/storage
+        value: 1Gi

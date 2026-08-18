@@ -9,7 +9,7 @@
 set -euo pipefail
 
 KUBERNETES_VERSION="${KUBERNETES_VERSION:-1.28.0}"
-SKIP_FILES="${SKIP_FILES:-secrets-template.yaml prometheus.yml}"
+SKIP_FILES="${SKIP_FILES:-secrets-template.yaml prometheus.yml kustomization.yaml}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 files=()

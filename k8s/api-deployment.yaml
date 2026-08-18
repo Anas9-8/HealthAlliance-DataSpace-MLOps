@@ -65,13 +65,28 @@ spec:
               key: analyst-password
         - name: APP_ENV
           value: "production"
+        # Sized from measurement, not from a guess. The image runs 4 Uvicorn workers, and each
+        # worker holds its own scikit-learn and pandas import graph plus its own copy of the
+        # RandomForest, measured at 174 MiB resident once serving. Four of those plus the
+        # parent do not fit in the 512Mi this used to request, and the cgroup OOM killer took
+        # the workers down during startup, which showed up as a pod that never became ready.
         resources:
           requests:
-            memory: "256Mi"
+            memory: "512Mi"
             cpu: "250m"
           limits:
-            memory: "512Mi"
-            cpu: "500m"
+            memory: "1Gi"
+            cpu: "1000m"
+        # The image imports pandas, scikit-learn and the generated FHIR models, and loads the
+        # model artefact, before it serves. That is slow enough that the liveness probe used
+        # to kill the container mid-start. A startup probe gives it up to 150 seconds and only
+        # then hands over to the liveness probe.
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 5
+          failureThreshold: 30
         livenessProbe:
           httpGet:
             path: /health

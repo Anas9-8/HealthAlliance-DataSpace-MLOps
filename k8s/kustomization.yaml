@@ -1,0 +1,22 @@
+# The deployable set of manifests, as one base.
+#
+# secrets-template.yaml is deliberately absent. It documents the Secret schema and carries
+# placeholder values; the real Secret is created by scripts/create_k8s_secrets.sh.
+# prometheus.yml is not a manifest, it is a scrape config consumed by a ConfigMap generator in
+# the overlay.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - rbac.yaml
+  - configmap.yaml
+  - postgres-pvc.yaml
+  - database-deployment.yaml
+  - database-service.yaml
+  - api-deployment.yaml
+  - api-service.yaml
+  - api-hpa.yaml
+  - frontend-deployment.yaml
+  - monitoring-deployment.yaml
+  - servicemonitor.yaml
+  - ingress.yaml

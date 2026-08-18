@@ -13,10 +13,15 @@ import yaml
 K8S_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "k8s")
 
 
+# kustomization.yaml is a kustomize file rather than a Kubernetes object, so it has no
+# metadata.name and is not part of what these tests check.
+NOT_MANIFESTS = {"kustomization.yaml"}
+
+
 def _load_all():
     documents = []
     for name in sorted(os.listdir(K8S_DIR)):
-        if not name.endswith(".yaml"):
+        if not name.endswith(".yaml") or name in NOT_MANIFESTS:
             continue
         with open(os.path.join(K8S_DIR, name), encoding="utf-8") as handle:
             for doc in yaml.safe_load_all(handle):

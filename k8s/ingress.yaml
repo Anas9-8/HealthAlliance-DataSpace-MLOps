@@ -5,6 +5,10 @@
 #   2. ACM certificate ARN from `terraform output acm_certificate_arn`
 #   3. EKS subnet tags: kubernetes.io/role/elb = 1 (public) or internal-elb = 1 (private)
 #
+# The hosts below use example.com, which RFC 2606 reserves for documentation. They are valid
+# RFC 1123 names, so this Ingress applies cleanly; replace them with the real domain before
+# pointing DNS anywhere. An invalid placeholder here is rejected by the API server.
+#
 # After deploying, get the ALB hostname:
 #   kubectl get ingress healthalliance-ingress -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
 #
@@ -30,7 +34,7 @@ metadata:
 spec:
   rules:
     # API — all /api/*, /health, /docs, /redoc routes
-    - host: "api.REPLACE_WITH_DOMAIN"
+    - host: "api.healthalliance.example.com"
       http:
         paths:
           - path: /
@@ -41,7 +45,7 @@ spec:
                 port:
                   number: 80
     # Frontend
-    - host: "app.REPLACE_WITH_DOMAIN"
+    - host: "app.healthalliance.example.com"
       http:
         paths:
           - path: /
