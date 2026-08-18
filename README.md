@@ -1,6 +1,6 @@
 # HealthAlliance DataSpace MLOps
 
-[![Tests](https://img.shields.io/badge/tests-184-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/tests-214-brightgreen)](tests/)
 [![Coverage](https://img.shields.io/badge/coverage-89%25-brightgreen)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 
@@ -122,8 +122,8 @@ Every number here was produced by running the code. Full detail with pointers is
   persistent or cloud cluster.
 - The Terraform is formatted, valid and tflint clean in CI. It has never been applied, and no
   plan has been run against real infrastructure.
-- The suite has 184 tests. 180 pass in the project virtualenv and 4 DAG tests run in the
-  Airflow image. Line coverage of `src` is 89 percent.
+- The suite has 214 tests. 208 pass in the project virtualenv and 6 DAG integrity cases run in
+  the Airflow image. Line coverage of `src` is 89 percent.
 - The API exposes 17 routes and 6 custom Prometheus metrics.
 
 ## Design decisions

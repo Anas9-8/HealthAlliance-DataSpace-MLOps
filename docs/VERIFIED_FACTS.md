@@ -291,15 +291,16 @@ uptime figure.
 
 ## Tests and tooling
 
-- The suite has 184 tests. 180 run in the project virtualenv and pass. 4 are DAG integrity
-  tests that skip unless Airflow is installed, and they are covered in CI by the
-  `dag-integrity` job.
-  Check: `pytest tests/ -q`.
+- The suite has 214 tests. 208 run in the project virtualenv and pass. 6 are DAG integrity
+  cases, from 4 test functions of which 2 are parametrised over both DAGs; they skip unless
+  Airflow is installed and are covered in CI by the `dag-integrity` job.
+  Check: `pytest tests/ -q` reports "208 passed, 1 skipped", the skip being the DAG module.
 - Line coverage of `src` is 89 percent.
   Check: `pytest tests/ --cov=src`.
-- Per file: `test_api.py` 60, `test_data.py` 50, `test_models.py` 20,
-  `test_k8s_manifests.py` 19, `test_auth.py` 14, `test_db.py` 12, `test_pipelines.py` 5,
-  `test_dags.py` 4.
+- Per file: `test_data.py` 77, `test_api.py` 60, `test_models.py` 20,
+  `test_k8s_manifests.py` 19, `test_auth.py` 15, `test_db.py` 12, `test_dags.py` 6,
+  `test_pipelines.py` 5.
+  Check: `pytest tests/ --collect-only -q`.
 - Black, Flake8 and Mypy pass on `src`, `tests`, `scripts` and `airflow`.
   Check: `make lint`.
 - CI runs six gates before building: the suite against PostgreSQL, kubeconform over the

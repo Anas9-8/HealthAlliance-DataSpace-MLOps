@@ -25,7 +25,7 @@ Checked on 2026-08-18 against `main`. Each row names the command that re-checks 
 | "MLflow zur Modellversionierung" | True | two registered versions at `http://localhost:5050` |
 | "DVC zur Datenversionierung" | True | `make dvc-repro`, `dvc push`, `dvc pull` |
 | "Apache Airflow zur Ablauforchestrierung" | True | both DAGs run to `state=success` |
-| "37 automatisierte Tests" | **Understated** | the suite has 209 tests; see below |
+| "37 automatisierte Tests" | **Understated** | the suite has 214 tests; see below |
 | "Dokumentation zu DSGVO (Datenminimierung, Aufbewahrungsfristen)" | True | `docs/gdpr_compliance.md`, sections "Data Minimization" and "Data Retention" |
 | "HIPAA (Umgang mit sensiblen Daten, Audit-Trails, Zugriffskontrolle)" | True | `docs/hipaa_compliance.md`, sections "PHI Handling", "Audit Trails", "Technical Safeguards" |
 
@@ -55,18 +55,18 @@ Checked on 2026-08-18 against `main`. Each row names the command that re-checks 
 
 ## The one claim that does not match
 
-The application says **"37 automatisierte Tests"**. The suite has **209**: 208 run in the
-project virtualenv and pass, 4 DAG integrity tests run in the Airflow image, and 1 module skips
-locally.
+The application says **"37 automatisierte Tests"**. The suite has **214**: 208 run in the
+project virtualenv and pass, and 6 DAG integrity cases run in the Airflow image, where they are
+covered in CI by the `dag-integrity` job.
 
-This cannot be fixed by changing the project. Deleting 172 tests to match a number would make
+This cannot be fixed by changing the project. Deleting 177 tests to match a number would make
 the project worse in order to make a sentence accurate, which is the opposite of the point.
 
 It understates rather than overstates, so it carries no risk of being caught out. If it comes
 up, the honest line is:
 
 > Die Zahl im Lebenslauf ist der Stand bei Einreichung. Seither ist die Testabdeckung deutlich
-> gewachsen, aktuell sind es 209 automatisierte Tests bei 89 Prozent Zeilenabdeckung.
+> gewachsen, aktuell sind es 214 automatisierte Tests bei 89 Prozent Zeilenabdeckung.
 
 ## One phrase worth being careful with
 

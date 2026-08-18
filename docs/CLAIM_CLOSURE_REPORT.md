@@ -1,6 +1,8 @@
 # Claim Closure Report
 
-Branch: `feature/close-claims`. Every result below was produced by running the commands named,
+Branch: `feature/close-claims`. The counts here are the state at the time of this pass. The current numbers are in docs/VERIFIED_FACTS.md; the suite has grown to 214 tests since.
+
+Every result below was produced by running the commands named,
 on this machine, on 2026-08-16. Nothing here is inferred.
 
 Baseline before this work: 49 tests, 71 percent coverage, a rule-based prediction endpoint, no

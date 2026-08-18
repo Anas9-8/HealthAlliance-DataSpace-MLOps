@@ -1,6 +1,8 @@
 # Gap Closure Report 2
 
-Branch: `feature/close-remaining-gaps`, off `main`. Every result below was produced by running
+Branch: `feature/close-remaining-gaps`, off `main`. The counts here are the state at the time of this pass. The current numbers are in docs/VERIFIED_FACTS.md; the suite has grown to 214 tests since.
+
+Every result below was produced by running
 the command named, on this machine, on 2026-08-18. Nothing here is inferred.
 
 Before this pass: 171 tests, 89 percent coverage, a four-field FHIR check, Kubernetes manifests
