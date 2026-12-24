@@ -84,9 +84,9 @@ reviewer does not have to discover these by reading the code. Numbers trace to
   ephemeral kind cluster in CI, where the database and API Deployments must reach a ready
   state. They have never been applied to a persistent or cloud cluster. There is no deployment,
   no VPN, no live URL and no uptime.
-- The kind run uses one node, so it exercises scheduling and readiness, not scaling. The HPA
-  object is applied and accepted, but no scaling event is triggered and no metrics-server is
-  installed, so the autoscaler never actually scales anything in CI.
+- The kind run uses one node and lives for a few minutes. It installs metrics-server, drives load
+  and fails unless the autoscaler asks for more replicas. That proves the wiring, not behaviour
+  under real traffic.
 - The Terraform is formatted, valid and tflint clean in CI. It has never been applied, and no
   plan has been run against real infrastructure, because the AWS provider authenticates before
   it can refresh.

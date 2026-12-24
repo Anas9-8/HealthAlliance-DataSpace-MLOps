@@ -1,12 +1,16 @@
 # HealthAlliance DataSpace MLOps
 
-[![Tests](https://img.shields.io/badge/tests-214-brightgreen)](tests/)
-[![Coverage](https://img.shields.io/badge/coverage-89%25-brightgreen)](tests/)
-[![License](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
+A demonstration of the whole path around a prediction model: prepare data, train, keep versions, answer requests, record every answer and watch the service. The example predicts whether a patient comes back to hospital within 30 days, using a public dataset.
 
-A demonstration MLOps platform that predicts 30-day hospital readmission risk. It shows how a
-prediction service, a model registry, a data pipeline and deployment code fit together. It is
-aimed at engineers reviewing the author's work.
+[![100 decision trees as a 3D forest, each showing its real vote](docs/bild.jpg)](https://anas9-8.github.io/healthalliance/)
+
+**[Try it in your browser](https://anas9-8.github.io/healthalliance/)** (German and English, nothing to install)
+
+![Flow from input to output](docs/ablauf.svg)
+
+**Please read this first:** the model is weak (ROC-AUC 0.63, where 0.5 is guessing) and not usable for real patients. The value of the project is the path around the model. The prediction service is not deployed anywhere, it is not a federated system, and it is not certified for data protection. The institution names in the code are only examples, there is no cooperation with them.
+
+This project was built with the help of AI tools. Simple explanation in German: [ERKLAERUNG.md](ERKLAERUNG.md).
 
 ## The problem
 
