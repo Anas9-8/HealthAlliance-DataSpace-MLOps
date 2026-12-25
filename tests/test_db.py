@@ -25,7 +25,7 @@ from src.db import (
 )
 
 client = TestClient(app)
-AUTH = {"X-API-Key": "dev-key-dkfz"}
+AUTH = {"X-API-Key": "dev-key-klinik_a"}
 BASE = {
     "patient_id": "DBTEST",
     "age": 70,
@@ -120,7 +120,7 @@ def test_accepted_record_creates_a_row():
         "gender": "female",
         "birthDate": "1971-02-03",
     }
-    body = _ingest([record], institution="dkfz").json()
+    body = _ingest([record], institution="klinik_a").json()
     assert (body["accepted"], body["rejected"]) == (1, 0)
 
     with session_scope() as session:
@@ -129,7 +129,7 @@ def test_accepted_record_creates_a_row():
         )
     assert row is not None
     assert row.resource_type == "Patient"
-    assert row.institution_id == "dkfz"
+    assert row.institution_id == "klinik_a"
     assert row.gender == "female"
     assert row.birth_date == "1971-02-03"
     assert row.source == "api"
@@ -160,7 +160,7 @@ def test_mixed_batch_indexes_only_the_accepted_records():
         "birthDate": "1980-01-01",
     }
     bad = {"resourceType": "Patient", "id": "ing-mixed-bad", "gender": "male", "extra": 1}
-    body = _ingest([good, bad], institution="ukhd").json()
+    body = _ingest([good, bad], institution="klinik_b").json()
     assert (body["accepted"], body["rejected"]) == (1, 1)
 
     with session_scope() as session:
@@ -179,23 +179,23 @@ def test_ingested_records_are_queryable_by_institution():
         [
             {
                 "resourceType": "Patient",
-                "id": "ing-embl-1",
+                "id": "ing-C-1",
                 "gender": "other",
                 "birthDate": "1990",
             }
         ],
-        institution="embl",
+        institution="klinik_c",
     )
     token = client.post(
         "/api/v1/auth/login", json={"username": "admin", "password": "admin123"}
     ).json()["token"]
     rows = client.get(
-        "/api/v1/data/ingested?institution_id=embl&limit=10",
+        "/api/v1/data/ingested?institution_id=klinik_c&limit=10",
         headers={"Authorization": f"Bearer {token}"},
     ).json()
     assert rows
-    assert all(r["institution_id"] == "embl" for r in rows)
-    assert any(r["resource_id"] == "ing-embl-1" for r in rows)
+    assert all(r["institution_id"] == "klinik_c" for r in rows)
+    assert any(r["resource_id"] == "ing-C-1" for r in rows)
 
 
 def test_ingested_listing_requires_a_token():

@@ -1,130 +1,34 @@
-# Limitations and Known Issues
+# What this project cannot do
 
-An honest list of what the project does not do and where it is simplified. It is written so a
-reviewer does not have to discover these by reading the code. Numbers trace to
-`docs/VERIFIED_FACTS.md`.
+## The model
 
-## Modelling
+- It is weak. ROC-AUC is 0.63 (0.5 is guessing, 1 is perfect). Calling the 20 percent of patients with the highest score finds about one third of the later readmissions.
+- A score is not a probability. The rare cases count more in training, so 0.6 does not mean 60 percent.
+- The borders between low, medium and high (0.30 and 0.60) are chosen, not derived from a study.
+- Only five simple numbers per patient are used. Diagnoses are counted, not read.
+- Whether a phone call prevents a readmission was not studied here.
 
-- The model is weak. ROC-AUC is 0.6319 and PR-AUC is 0.1880 on real data with five coarse
-  features. At the default decision threshold it recalls 47 percent of readmissions at 17
-  percent precision. That is realistic for 30-day readmission from these five features. It is
-  nowhere near good enough for clinical use.
-- The predicted probabilities are not calibrated. The classifier is fitted with
-  `class_weight="balanced"`, so its scores are shifted away from the 11.16 percent base rate.
-  A score of 0.60 does not mean a 60 percent chance of readmission.
-- The LOW, MEDIUM and HIGH cut points at 0.30 and 0.60 are chosen, not derived from an
-  operating requirement. There is no cost model behind them.
-- There is no cross-validation, no hyperparameter search and no drift detection.
-- Feature engineering is minimal. Diagnoses are counted, not coded. There is no time dimension.
+## The data
 
-## Data
+- The stays are from US hospitals, 1999 to 2008. Nothing can be transferred to a German hospital.
+- The three clinics are invented, and so are all patients on the website.
+- Only FHIR records of the type `Patient` are checked. Nothing is exchanged with a hospital system.
 
-- The dataset is US hospital data from 1999 to 2008. The project is framed around three German
-  institutions. The data is a stand-in, not their data.
-- No real institution feed exists. The ingestion DAG generates synthetic FHIR records.
-- FHIR validation checks the base R4B `Patient` StructureDefinition, the AdministrativeGender
-  binding and a local ingestion profile. It does not consult a terminology server for any other
-  binding, apply any profile beyond the base definition, resolve Bundles or references, or
-  evaluate FHIRPath invariants. Only Patient is validated; no other resource type is accepted.
+## The required steps
 
-## Persistence and state
+- They are a shortened example from the German framework agreement on discharge management. They do not replace the agreement or the rules of a hospital.
 
-- Users and the prediction audit trail are in the database. Training status and the loaded
-  model are still per process, so with the Dockerfile's 4 Uvicorn workers each worker reports
-  its own retrain status.
-- `POST /api/v1/admin/retrain` trains inside the API process. That is acceptable for a demo and
-  wrong for anything larger. Training belongs in the Airflow DAG, which does it properly.
-- There is no schema migration tool. Tables are created from the SQLAlchemy models at startup.
-  See `docs/DESIGN_DECISIONS.md` for why, and what would have to change first.
-- The audit trail is append only by convention. Nothing in the database enforces it.
+## Operation
 
-## Ingestion
-
-- The ingestion index records that a resource arrived and where its payload is. It does not
-  store the payload, and nothing reads the index back into the model pipeline yet.
-- Repeated ingestion of the same resource creates another row. The table is an append-only log
-  of ingestion events, not a deduplicated patient master index.
-- The Airflow DAG reflects the `ingested_records` table rather than declaring it, because the
-  Airflow image ships SQLAlchemy 1.4 and the API declares the schema with SQLAlchemy 2 models.
-  The API, or `scripts/init_db.py`, must have created the schema first.
-
-## Data versioning
-
-- The default DVC remote is a local directory, `.dvc-storage`, which is machine local and not
-  committed. Cloning the repository on another machine gives an empty remote until you point
-  DVC at MinIO or S3. See `docs/data_versioning.md`.
-- The `fetch` stage downloads from the UCI archive, so `dvc repro` from a clean state needs
-  network access.
-- `data/processed/patients.csv` is a DVC output with `cache: false`, so `dvc pull` does not
-  restore it. Git does.
-
-## Pipelines
-
-- The Airflow deployment is `standalone` with a SQLite backend and the SequentialExecutor. That
-  is a development topology. It is not how Airflow should run anywhere real.
-- The DAGs have been run manually with `airflow dags test`. Nothing has run on its schedule
-  over time, so there is no run history to point at beyond those runs.
-- DVC is deliberately not installed in the Airflow image and the DAGs do not call it. Data
-  versioning happens at the repository level with `dvc repro`.
-
-## Monitoring
-
-- Prometheus scrapes one target, the API metrics endpoint. The database and MLflow are not
-  scraped, because neither exposes a Prometheus endpoint without an extra component:
-  postgres_exporter for the database, `--expose-prometheus` for MLflow. Four alert rules that
-  query those series are kept in the rules file but disabled.
-- The Grafana dashboard JSON is imported by hand. Nothing provisions it automatically, so a
-  fresh Grafana starts empty.
-- No Alertmanager is deployed, so the alert rules evaluate but nothing is delivered anywhere.
-
-## Infrastructure
-
-- The Kubernetes manifests are validated against the upstream schemas and applied to an
-  ephemeral kind cluster in CI, where the database and API Deployments must reach a ready
-  state. They have never been applied to a persistent or cloud cluster. There is no deployment,
-  no VPN, no live URL and no uptime.
-- The kind run uses one node and lives for a few minutes. It installs metrics-server, drives load
-  and fails unless the autoscaler asks for more replicas. That proves the wiring, not behaviour
-  under real traffic.
-- The Terraform is formatted, valid and tflint clean in CI. It has never been applied, and no
-  plan has been run against real infrastructure, because the AWS provider authenticates before
-  it can refresh.
-- The GDPR and HIPAA documents under `docs/` describe intended handling. They are not an audit
-  and no certification exists. Each section now says which parts are implemented and which are
-  policy: the audit trail is real and in PostgreSQL, the retention periods are not enforced by
-  any code, and nothing ships logs to CloudWatch.
-- The Dockerfile base image is not pinned to a digest.
+- There is no permanent deployment. The Kubernetes files run in a test cluster that is deleted after a few minutes.
+- The Airflow jobs were started by hand. There is no history of runs on a schedule.
+- A new training started from the website runs inside the web service. That is fine for a demo. In daily use it belongs into the Airflow job.
+- With several worker processes, each one only knows its own training status.
+- Tables are created at the start. For a database with real data, a tool for schema changes would be needed first.
+- Prometheus checks the alarm rules, but no message is sent to anybody.
 
 ## Security
 
-- The demo credentials `admin` and `analyst` are still seeded by default in development. They
-  are refused when `APP_ENV=production`, but a deployment that forgets to set `APP_ENV` will
-  get them.
-- API keys are compared against a list from the environment. There is no key rotation, no
-  per-key scope and no rate limiting.
-- There is no HTTPS termination in the compose setup, no audit log of authentication events,
-  and no account lockout after repeated failures.
-
-## Presentation and scope
-
-- The exploratory notebook uses the synthetic generator and needs `matplotlib` and `seaborn`,
-  which arrive transitively and are not declared.
-- The frontend has no automated tests.
-- `dvc` had to be moved from 3.30.0 to 3.67.1 because 3.30.0 no longer runs against current
-  releases of its own dependencies. `botocore` is pinned to keep `dvc-s3` and `boto3` in
-  agreement.
-
-## What I would build next, and why
-
-1. Calibrate the model, or replace the five features with something that can actually
-   discriminate. The serving path is now honest, so the next gain has to come from modelling.
-2. Move retraining out of the API process entirely and have the API load only from the MLflow
-   registry, with the registry as the single source of truth for what is being served.
-3. Add Alembic once there is a database that outlives a `create_all`, and treat the schema as
-   an artefact.
-4. Run Airflow on a real executor with PostgreSQL behind it, and let the DAGs run on schedule
-   long enough to have history.
-5. Run `terraform plan` against a real account once, so the infrastructure moves from valid to
-   known-correct. Validation catches syntax and references; only a plan catches a bad AMI
-   filter or an IAM policy that will not attach.
+- The accounts `admin` and `analyst` have simple passwords in the local demo. With `APP_ENV=production` the service refuses them.
+- There is no HTTPS in the local setup, no lock after many wrong passwords and no limit on the number of requests.
+- This is not a medical product. It must not be used for real patients.

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="definitions_healthalliance" targetNamespace="https://anas9-8.github.io/healthalliance">
+<bpmn:collaboration id="collaboration_healthalliance"><bpmn:participant id="pool_healthalliance" name="Discharge management" processRef="process_healthalliance"/></bpmn:collaboration>
+<bpmn:process id="process_healthalliance" name="Whom do we call first after discharge?" isExecutable="false">
+<bpmn:laneSet id="lanes_healthalliance"><bpmn:lane id="lane_1" name="Hospital team"><bpmn:flowNodeRef>start</bpmn:flowNodeRef><bpmn:flowNodeRef>eingabe</bpmn:flowNodeRef><bpmn:flowNodeRef>anrufen</bpmn:flowNodeRef></bpmn:lane><bpmn:lane id="lane_2" name="Web service"><bpmn:flowNodeRef>schritte</bpmn:flowNodeRef><bpmn:flowNodeRef>ordnen</bpmn:flowNodeRef><bpmn:flowNodeRef>sichern</bpmn:flowNodeRef><bpmn:flowNodeRef>ende</bpmn:flowNodeRef></bpmn:lane><bpmn:lane id="lane_3" name="Model training"><bpmn:flowNodeRef>neu</bpmn:flowNodeRef><bpmn:flowNodeRef>daten</bpmn:flowNodeRef><bpmn:flowNodeRef>lernen</bpmn:flowNodeRef><bpmn:flowNodeRef>bereit</bpmn:flowNodeRef></bpmn:lane></bpmn:laneSet>
+<bpmn:startEvent id="start" name="Discharge planned"><bpmn:outgoing>flow_1</bpmn:outgoing></bpmn:startEvent>
+<bpmn:userTask id="eingabe" name="Enter the facts&#10;(web page)"><bpmn:incoming>flow_1</bpmn:incoming><bpmn:outgoing>flow_2</bpmn:outgoing></bpmn:userTask>
+<bpmn:businessRuleTask id="schritte" name="Name required steps&#10;(followup.py)"><bpmn:incoming>flow_2</bpmn:incoming><bpmn:outgoing>flow_3</bpmn:outgoing></bpmn:businessRuleTask>
+<bpmn:serviceTask id="ordnen" name="Sort the calls&#10;(random forest)"><bpmn:incoming>flow_3</bpmn:incoming><bpmn:outgoing>flow_4</bpmn:outgoing><bpmn:property id="link_modell_1_place" name="__targetRef_placeholder"/><bpmn:dataInputAssociation id="link_modell_1"><bpmn:sourceRef>modell</bpmn:sourceRef><bpmn:targetRef>link_modell_1_place</bpmn:targetRef></bpmn:dataInputAssociation></bpmn:serviceTask>
+<bpmn:userTask id="anrufen" name="Call and decide"><bpmn:incoming>flow_4</bpmn:incoming><bpmn:outgoing>flow_5</bpmn:outgoing></bpmn:userTask>
+<bpmn:scriptTask id="sichern" name="Store the decision&#10;(PostgreSQL)"><bpmn:incoming>flow_5</bpmn:incoming><bpmn:outgoing>flow_6</bpmn:outgoing></bpmn:scriptTask>
+<bpmn:endEvent id="ende" name="Well cared for"><bpmn:incoming>flow_6</bpmn:incoming></bpmn:endEvent>
+<bpmn:startEvent id="neu" name="New data"><bpmn:outgoing>flow_7</bpmn:outgoing><bpmn:timerEventDefinition id="neu_timer"/></bpmn:startEvent>
+<bpmn:scriptTask id="daten" name="Prepare the data&#10;(Airflow, DVC)"><bpmn:incoming>flow_7</bpmn:incoming><bpmn:outgoing>flow_8</bpmn:outgoing></bpmn:scriptTask>
+<bpmn:serviceTask id="lernen" name="Train and measure&#10;(train.py)"><bpmn:incoming>flow_8</bpmn:incoming><bpmn:outgoing>flow_9</bpmn:outgoing><bpmn:dataOutputAssociation id="link_modell_2"><bpmn:targetRef>modell</bpmn:targetRef></bpmn:dataOutputAssociation></bpmn:serviceTask>
+<bpmn:dataStoreReference id="modell" name="Model&#10;MLflow"/>
+<bpmn:endEvent id="bereit" name="Model ready"><bpmn:incoming>flow_9</bpmn:incoming></bpmn:endEvent>
+<bpmn:sequenceFlow id="flow_1" sourceRef="start" targetRef="eingabe"/>
+<bpmn:sequenceFlow id="flow_2" sourceRef="eingabe" targetRef="schritte"/>
+<bpmn:sequenceFlow id="flow_3" sourceRef="schritte" targetRef="ordnen"/>
+<bpmn:sequenceFlow id="flow_4" sourceRef="ordnen" targetRef="anrufen"/>
+<bpmn:sequenceFlow id="flow_5" sourceRef="anrufen" targetRef="sichern"/>
+<bpmn:sequenceFlow id="flow_6" sourceRef="sichern" targetRef="ende"/>
+<bpmn:sequenceFlow id="flow_7" sourceRef="neu" targetRef="daten"/>
+<bpmn:sequenceFlow id="flow_8" sourceRef="daten" targetRef="lernen"/>
+<bpmn:sequenceFlow id="flow_9" sourceRef="lernen" targetRef="bereit"/>
+</bpmn:process>
+<bpmndi:BPMNDiagram id="diagram_healthalliance"><bpmndi:BPMNPlane id="plane_healthalliance" bpmnElement="collaboration_healthalliance">
+<bpmndi:BPMNShape id="pool_healthalliance_di" bpmnElement="pool_healthalliance" isHorizontal="true"><dc:Bounds x="4" y="48" width="1251" height="564"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="lane_1_di" bpmnElement="lane_1" isHorizontal="true"><dc:Bounds x="34" y="48" width="1221" height="150"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="lane_2_di" bpmnElement="lane_2" isHorizontal="true"><dc:Bounds x="34" y="198" width="1221" height="170"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="lane_3_di" bpmnElement="lane_3" isHorizontal="true"><dc:Bounds x="34" y="368" width="1221" height="244"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="start_di" bpmnElement="start"><dc:Bounds x="145" y="103" width="40" height="40"/><bpmndi:BPMNLabel><dc:Bounds x="103" y="147" width="124" height="30"/></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="eingabe_di" bpmnElement="eingabe"><dc:Bounds x="256" y="75" width="152" height="96"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="schritte_di" bpmnElement="schritte"><dc:Bounds x="424" y="235" width="152" height="96"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="ordnen_di" bpmnElement="ordnen"><dc:Bounds x="619" y="235" width="152" height="96"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="anrufen_di" bpmnElement="anrufen"><dc:Bounds x="777" y="75" width="152" height="96"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="sichern_di" bpmnElement="sichern"><dc:Bounds x="926" y="235" width="152" height="96"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="ende_di" bpmnElement="ende"><dc:Bounds x="1140" y="263" width="40" height="40"/><bpmndi:BPMNLabel><dc:Bounds x="1098" y="307" width="124" height="30"/></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="neu_di" bpmnElement="neu"><dc:Bounds x="145" y="514" width="40" height="40"/><bpmndi:BPMNLabel><dc:Bounds x="103" y="558" width="124" height="30"/></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="daten_di" bpmnElement="daten"><dc:Bounds x="256" y="486" width="152" height="96"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="lernen_di" bpmnElement="lernen"><dc:Bounds x="452" y="486" width="152" height="96"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="modell_di" bpmnElement="modell"><dc:Bounds x="674" y="402" width="42" height="52"/><bpmndi:BPMNLabel><dc:Bounds x="633" y="458" width="124" height="30"/></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="bereit_di" bpmnElement="bereit"><dc:Bounds x="675" y="514" width="40" height="40"/><bpmndi:BPMNLabel><dc:Bounds x="633" y="558" width="124" height="30"/></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+<bpmndi:BPMNEdge id="flow_1_di" bpmnElement="flow_1"><di:waypoint x="185" y="123"/><di:waypoint x="256" y="123"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="flow_2_di" bpmnElement="flow_2"><di:waypoint x="408" y="123"/><di:waypoint x="500" y="123"/><di:waypoint x="500" y="235"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="flow_3_di" bpmnElement="flow_3"><di:waypoint x="576" y="283"/><di:waypoint x="619" y="283"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="flow_4_di" bpmnElement="flow_4"><di:waypoint x="771" y="283"/><di:waypoint x="853" y="283"/><di:waypoint x="853" y="171"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="flow_5_di" bpmnElement="flow_5"><di:waypoint x="929" y="123"/><di:waypoint x="1002" y="123"/><di:waypoint x="1002" y="235"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="flow_6_di" bpmnElement="flow_6"><di:waypoint x="1078" y="283"/><di:waypoint x="1140" y="283"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="flow_7_di" bpmnElement="flow_7"><di:waypoint x="185" y="534"/><di:waypoint x="256" y="534"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="flow_8_di" bpmnElement="flow_8"><di:waypoint x="408" y="534"/><di:waypoint x="452" y="534"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="flow_9_di" bpmnElement="flow_9"><di:waypoint x="604" y="534"/><di:waypoint x="675" y="534"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="link_modell_1_di" bpmnElement="link_modell_1"><di:waypoint x="695" y="402"/><di:waypoint x="695" y="331"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="link_modell_2_di" bpmnElement="link_modell_2"><di:waypoint x="604" y="534"/><di:waypoint x="674" y="428"/></bpmndi:BPMNEdge>
+</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+</bpmn:definitions>

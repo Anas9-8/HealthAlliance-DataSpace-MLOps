@@ -94,6 +94,22 @@ class Prediction(Base):
     )
 
 
+class FollowUpDecision(Base):
+    """What a member of staff decided about one step of the discharge list."""
+
+    __tablename__ = "followup_decisions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    patient_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    step: Mapped[str] = mapped_column(String(32), nullable=False)
+    decision: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    decided_by: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
 class IngestedRecord(Base):
     """One FHIR Patient resource that passed validation at the ingest boundary.
 

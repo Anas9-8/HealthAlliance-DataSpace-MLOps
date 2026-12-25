@@ -2,72 +2,71 @@
 
 ## Was macht das Projekt?
 
-Das Projekt zeigt den ganzen Weg eines Vorhersage-Modells: Daten vorbereiten, trainieren, Versionen speichern, Anfragen beantworten und alles protokollieren. Das Beispiel: Kommt ein Patient innerhalb von 30 Tagen wieder ins Krankenhaus?
+Patienten gehen aus dem Krankenhaus nach Hause. Vorher müssen einige Dinge erledigt sein. Danach kann das Team einige Patienten anrufen, aber nicht alle. Das Programm zeigt: Was fehlt noch? Und wen rufen wir zuerst an? Die Menschen entscheiden.
 
 ## Schritt für Schritt
 
-1. Ein Skript lädt einen öffentlichen Datensatz mit 101.763 Klinik-Aufenthalten aus den USA.
-2. Das Training baut 100 Entscheidungsbäume. Zusammen heißen sie Random Forest.
-3. MLflow speichert jede Modell-Version mit ihren Messwerten.
-4. Eine Web-Schnittstelle nimmt fünf Angaben an, zum Beispiel das Alter. Alle Bäume stimmen ab.
-5. Jede Antwort wird mit der Modell-Version in der Datenbank gespeichert.
-6. Prometheus sammelt Messwerte, damit man sieht, ob der Dienst läuft.
+1. Das Team gibt wenige Angaben ein: Alter, Zahl der Diagnosen, Zahl der Medikamente, frühere Aufenthalte.
+2. Feste Regeln zeigen die Pflicht-Aufgaben. Beispiel: Ab drei Medikamenten gehört ein Medikationsplan dazu. Zu jeder Regel steht der Paragraf.
+3. 100 Entscheidungsbäume stimmen ab. Aus den Stimmen entsteht die Reihenfolge für die Anrufe.
+4. Das Team ruft an. Wer nicht anruft oder eine Aufgabe weglässt, schreibt den Grund dazu.
+5. Alles wird in der Datenbank gespeichert, mit der Version des Modells.
 
 ## Warum diese Werkzeuge?
 
-- **scikit-learn:** Eine bekannte Bibliothek für einfache Modelle.
-- **MLflow:** Man weiß immer, welches Modell welche Qualität hatte.
-- **FastAPI:** Andere Programme können das Modell damit fragen.
-- **PostgreSQL:** Dort liegt das Protokoll aller Antworten.
-- **Docker Compose:** Es startet alle Dienste zusammen.
-- **Kubernetes und Terraform:** Die Dateien zeigen, wie man den Dienst betreiben könnte. Terraform wurde nur geprüft, nie ausgeführt.
+- **scikit-learn:** eine bekannte Bibliothek für einfache Modelle.
+- **FastAPI:** Andere Programme können damit Fragen stellen.
+- **PostgreSQL:** Hier liegen alle Antworten und Entscheidungen.
+- **MLflow und DVC:** Man weiß immer, welche Daten und welches Modell benutzt wurden.
+- **Airflow:** startet wiederkehrende Aufgaben, zum Beispiel ein neues Training.
+- **Docker und Kubernetes:** starten alle Teile zusammen. Kubernetes läuft nur im automatischen Test.
 
 ## 10 Fragen im Vorstellungsgespräch
 
-**1. Wie gut ist das Modell?**
+**1. Welches Problem löst das Projekt?**
 
-Schwach. ROC-AUC ist 0,63. Raten wäre 0,5. Von 100 Warnungen sind nur 17 richtig.
+Eine Vorhersage allein hilft niemandem. Hier wird daraus eine Liste, mit der ein Team arbeiten kann.
 
-**2. Warum zeigen Sie ein schwaches Modell?**
+**2. Wie gut ist das Modell?**
 
-Es geht um den Weg um das Modell herum. Und ehrliche Zahlen sind wichtiger als schöne Zahlen.
+Schwach. ROC-AUC ist 0,63, Raten wäre 0,5. Wer 20 % der Patienten anruft, findet damit 34 % der Rückkehrer. Beim Losen wären es 20 %.
 
-**3. Sind das echte Patientendaten?**
+**3. Warum benutzen Sie dann ein Modell?**
 
-Es ist ein öffentlicher, anonymer Datensatz aus den USA von 1999 bis 2008.
+Nur für die Reihenfolge freiwilliger Anrufe. Pflicht-Aufgaben hängen nie vom Modell ab.
 
-**4. Arbeiten Sie mit den genannten Kliniken zusammen?**
+**4. Woher kommen die Regeln?**
 
-Nein. Die Namen im Code sind nur Beispiele.
+Aus dem Rahmenvertrag Entlassmanagement nach § 39 SGB V. Meine Liste ist ein gekürztes Beispiel.
 
-**5. Ist das System DSGVO-konform?**
+**5. Wer entscheidet?**
 
-Nein, das hat niemand geprüft. Die Dokumente beschreiben nur, worauf man achten müsste.
+Immer ein Mensch. Wer etwas weglässt, muss einen Grund nennen. Der Grund wird gespeichert.
 
-**6. Was bedeutet MLOps?**
+**6. Sind das echte Patientendaten?**
 
-Alles, was nach dem Training kommt: Versionen, Betrieb, Überwachung und neues Training.
+Die Patienten auf der Seite sind erfunden. Trainiert wurde mit einem öffentlichen, anonymen Datensatz aus den USA.
 
-**7. Warum speichern Sie jede Antwort?**
+**7. Darf man das im Krankenhaus benutzen?**
 
-Man kann später prüfen, welches Modell was gesagt hat.
+Nein. Es ist kein Medizinprodukt, und der Datenschutz wurde nicht geprüft.
 
-**8. Läuft es in der Cloud?**
+**8. Was passiert, wenn die Datenbank ausfällt?**
 
-Nein. Es läuft auf dem eigenen Rechner. In den automatischen Tests startet es kurz in einem Test-Cluster.
+Dann gibt es keine Antwort. Eine Antwort ohne Protokoll wäre hier schlechter als keine.
 
 **9. Wie würden Sie das Modell verbessern?**
 
-Mehr und bessere Angaben, zum Beispiel Diagnosen. Danach die Wahrscheinlichkeiten kalibrieren.
+Mit besseren Angaben, zum Beispiel der Art der Diagnose, und mit Daten aus dem eigenen Haus.
 
 **10. Welchen Teil hat KI geschrieben?**
 
-Ein großer Teil des Codes entstand mit KI-Werkzeugen. Wichtig ist, die Teile und ihre Grenzen erklären zu können.
+Ein großer Teil des Codes entstand mit KI-Werkzeugen. Ich habe die Aufgabe festgelegt und kann die Teile und ihre Grenzen erklären.
 
 ## Vorführung in 2 Minuten
 
-1. Seite öffnen und zuerst sagen: Das Modell ist schwach, es geht um den Weg.
-2. Den Regler „frühere Aufenthalte“ bewegen. Die Bäume ändern ihre Stimme, der Zeiger bewegt sich.
-3. Das Protokoll rechts zeigen: Jede Antwort wird gespeichert.
-4. Zu den Zahlen gehen: 17 von 100 Warnungen sind richtig.
-5. Den Ablauf unten zeigen und einen Schritt genauer erklären.
+1. Die Seite öffnen und den Rundgang starten: Akten, Pflichten, Abstimmung, Liste, Anruf.
+2. Zeigen, dass die Pflichten bei allen gleich geprüft werden, auch wenn das Modell „niedrig“ sagt.
+3. Unten einen Patienten von der Liste nehmen und einen Grund eintragen.
+4. Den Regler „frühere Aufenthalte“ bewegen. Die Bäume stimmen neu ab.
+5. Ehrlich enden: Zwei von drei Rückkehrern findet das Modell nicht.

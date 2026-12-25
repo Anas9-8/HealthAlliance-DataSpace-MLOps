@@ -20,7 +20,7 @@ export default function InstitutionsPage() {
   return (
     <div className="max-w-3xl space-y-6">
       <p className="text-sm text-gray-500">
-        Federated network of German research and clinical institutions. Counts are predictions this API has served for each institution.
+        Three invented clinics share this service. The numbers count the predictions this API has served for each of them.
       </p>
 
       {loading && (

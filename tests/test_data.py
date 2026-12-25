@@ -5,7 +5,6 @@ import pytest
 
 from src.data import (
     FHIR_RELEASE,
-    parse_institution_data,
     preprocess_features,
     validate_fhir_patient,
     validate_fhir_record,
@@ -14,7 +13,7 @@ from src.data import (
 
 VALID_PATIENT = {
     "resourceType": "Patient",
-    "id": "dkfz-001",
+    "id": "A-001",
     "gender": "male",
     "birthDate": "1960-01-01",
 }
@@ -49,7 +48,7 @@ def test_preprocess_features_only_returns_known_feature_cols():
 def test_validate_fhir_record_valid():
     record = {
         "resourceType": "Patient",
-        "id": "dkfz-001",
+        "id": "A-001",
         "gender": "male",
         "birthDate": "1960-01-01",
     }
@@ -58,9 +57,7 @@ def test_validate_fhir_record_valid():
 
 def test_validate_fhir_record_missing_gender():
     assert (
-        validate_fhir_record(
-            {"resourceType": "Patient", "id": "dkfz-002", "birthDate": "1960-01-01"}
-        )
+        validate_fhir_record({"resourceType": "Patient", "id": "A-002", "birthDate": "1960-01-01"})
         is False
     )
 
@@ -81,44 +78,11 @@ def test_validate_fhir_record_empty_dict():
 def test_validate_fhir_record_all_fields_present():
     record = {
         "resourceType": "Patient",
-        "id": "embl-999",
+        "id": "C-999",
         "gender": "other",
         "birthDate": "1990-06-15",
     }
     assert validate_fhir_record(record) is True
-
-
-def test_parse_institution_data_returns_dataframe():
-    records = [
-        {"resourceType": "Patient", "id": "ukhd-001", "gender": "male", "birthDate": "1955-03-10"},
-        {
-            "resourceType": "Patient",
-            "id": "ukhd-002",
-            "gender": "female",
-            "birthDate": "1970-07-22",
-        },
-    ]
-    df = parse_institution_data("ukhd", records)
-    assert isinstance(df, pd.DataFrame)
-    assert len(df) == 2
-    assert list(df["institution"]) == ["ukhd", "ukhd"]
-
-
-def test_parse_institution_data_skips_invalid_records():
-    records = [
-        {"resourceType": "Patient", "id": "dkfz-001", "gender": "male", "birthDate": "1960-01-01"},
-        {"id": "dkfz-002"},
-    ]
-    assert len(parse_institution_data("dkfz", records)) == 1
-
-
-def test_parse_institution_data_empty_records():
-    df = parse_institution_data("embl", [])
-    assert isinstance(df, pd.DataFrame)
-    assert len(df) == 0
-
-
-# --- FHIR R4 Patient validation ---------------------------------------------------------------
 
 
 def test_valid_patient_produces_no_errors():

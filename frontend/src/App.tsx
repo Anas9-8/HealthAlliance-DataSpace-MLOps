@@ -4,6 +4,7 @@ import Layout from './components/Layout'
 import LoginPage from './pages/LoginPage'
 import DashboardPage from './pages/DashboardPage'
 import PredictPage from './pages/PredictPage'
+import FollowupPage from './pages/FollowupPage'
 import InstitutionsPage from './pages/InstitutionsPage'
 import AdminPage from './pages/AdminPage'
 import MonitoringPage from './pages/MonitoringPage'
@@ -22,6 +23,7 @@ function AppRoutes() {
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route path="/" element={<PrivateRoute><Layout /></PrivateRoute>}>
         <Route index element={<DashboardPage />} />
+        <Route path="followup" element={<FollowupPage />} />
         <Route path="predict" element={<PredictPage />} />
         <Route path="institutions" element={<InstitutionsPage />} />
         <Route path="monitoring" element={<MonitoringPage />} />

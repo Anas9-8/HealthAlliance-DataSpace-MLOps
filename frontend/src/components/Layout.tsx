@@ -12,7 +12,7 @@ export default function Layout() {
           <Outlet />
         </main>
         <footer className="px-6 py-2 text-xs text-gray-400 bg-white border-t text-center">
-          HealthAlliance DataSpace · GDPR/HIPAA Compliant · DKFZ · UKHD · EMBL
+          HealthAlliance DataSpace · Klinik A · Klinik B · Klinik C
         </footer>
       </div>
     </div>

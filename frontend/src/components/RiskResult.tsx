@@ -36,7 +36,7 @@ export default function RiskResult({ result }: Props) {
     <div
       className={`rounded-xl shadow-md p-6 border animate-fadeIn ${cfg.bg} ${cfg.border}`}
     >
-      <h2 className="text-xl font-semibold text-gray-800 mb-4">Risk Assessment Result</h2>
+      <h2 className="text-xl font-semibold text-gray-800 mb-4">Score of the model</h2>
 
       {/* Gauge */}
       <div className="flex flex-col items-center mb-6">
@@ -60,17 +60,17 @@ export default function RiskResult({ result }: Props) {
             style={{ transition: 'stroke-dasharray 0.6s ease' }}
           />
           <text x="60" y="58" textAnchor="middle" fontSize="18" fontWeight="bold" fill={cfg.gauge}>
-            {pct}%
+            {result.readmission_risk.toFixed(2)}
           </text>
         </svg>
 
         <span
           className={`mt-2 text-2xl font-bold ${cfg.color}`}
         >
-          {result.risk_level} RISK
+          {result.risk_level} SCORE
         </span>
         <span className="text-sm text-gray-500 mt-1">
-          Confidence: {Math.round(result.confidence * 100)}%
+          Score from 0 to 1, not a percentage. Weak model, for demonstration only.
         </span>
         <span className="text-xs text-gray-400 mt-1 font-mono">
           model {result.model_version}

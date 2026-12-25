@@ -12,7 +12,6 @@
 frontend
 node_modules
 docs
-notebooks
 infra
 k8s
 monitoring

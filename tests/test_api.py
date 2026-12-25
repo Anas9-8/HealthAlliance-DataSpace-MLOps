@@ -43,7 +43,7 @@ def constant_model():
     api.set_risk_model(original)
 
 
-AUTH = {"X-API-Key": "dev-key-dkfz"}
+AUTH = {"X-API-Key": "dev-key-klinik_a"}
 BASE = {
     "patient_id": "TEST001",
     "age": 65,
@@ -168,7 +168,7 @@ def test_institutions_endpoint():
 
 def test_institutions_contains_expected_ids():
     r = client.get("/api/v1/institutions", headers=AUTH).json()
-    assert {i["id"] for i in r["institutions"]} == {"dkfz", "ukhd", "embl"}
+    assert {i["id"] for i in r["institutions"]} == {"klinik_a", "klinik_b", "klinik_c"}
 
 
 def test_ingest_valid_fhir_records():
@@ -344,7 +344,7 @@ def test_prediction_is_written_to_the_database():
     with session_scope() as session:
         before = session.scalar(select(func.count(Prediction.id)))
 
-    payload = {**BASE, "patient_id": "AUDIT-001", "institution_id": "dkfz"}
+    payload = {**BASE, "patient_id": "AUDIT-001", "institution_id": "klinik_a"}
     body = client.post("/api/v1/predict", json=payload, headers=AUTH).json()
 
     with session_scope() as session:
@@ -354,7 +354,7 @@ def test_prediction_is_written_to_the_database():
         ).all()[-1]
 
     assert after == before + 1
-    assert row.institution_id == "dkfz"
+    assert row.institution_id == "klinik_a"
     assert row.risk_level == body["risk_level"]
     assert round(row.probability, 4) == body["readmission_risk"]
     assert row.model_version == body["model_version"]
@@ -381,7 +381,7 @@ def test_api_key_caller_is_recorded_without_storing_the_key():
             -1
         ]
     assert row.requested_by.startswith("api-key:")
-    assert "dev-key-dkfz" not in row.requested_by
+    assert "dev-key-klinik_a" not in row.requested_by
 
 
 def test_predictions_endpoint_returns_the_newest_row_first():
@@ -414,14 +414,14 @@ def test_institutions_count_reflects_stored_predictions():
     }
     client.post(
         "/api/v1/predict",
-        json={**BASE, "patient_id": "AUDIT-EMBL", "institution_id": "embl"},
+        json={**BASE, "patient_id": "AUDIT-C", "institution_id": "klinik_c"},
         headers=AUTH,
     )
     after = {
         i["id"]: i["predictions_served"]
         for i in client.get("/api/v1/institutions", headers=AUTH).json()["institutions"]
     }
-    assert after["embl"] == before["embl"] + 1
+    assert after["klinik_c"] == before["klinik_c"] + 1
 
 
 def test_readiness_probe_reports_the_database():

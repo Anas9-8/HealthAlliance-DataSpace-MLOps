@@ -6,8 +6,9 @@ import { healthCheck } from '../api/client'
 
 const TITLES: Record<string, string> = {
   '/': 'Dashboard',
-  '/predict': 'Predict Readmission Risk',
-  '/institutions': 'Partner Institutions',
+  '/followup': 'Call list for tomorrow',
+  '/predict': 'Score for one patient',
+  '/institutions': 'Invented example clinics',
   '/monitoring': 'Monitoring & Metrics',
   '/admin': 'Admin Panel',
 }

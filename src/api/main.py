@@ -6,8 +6,9 @@ import socket
 import threading
 import time
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 
 import pandas as pd
 import requests as http_requests
@@ -38,6 +39,7 @@ from src.data import (
     validate_fhir_patient,
 )
 from src.db import (
+    FollowUpDecision,
     IngestedRecord,
     Prediction,
     User,
@@ -46,6 +48,7 @@ from src.db import (
     ping,
     session_scope,
 )
+from src.followup import STEPS, order_calls, required_steps
 from src.models import (
     FEATURES,
     RISK_HIGH_CUTOFF,
@@ -74,7 +77,7 @@ def _csv_env(name: str, default: str) -> list[str]:
     return [item.strip() for item in os.getenv(name, default).split(",") if item.strip()]
 
 
-VALID_API_KEYS = set(_csv_env("API_KEYS", "dev-key-dkfz,dev-key-ukhd,dev-key-embl"))
+VALID_API_KEYS = set(_csv_env("API_KEYS", "dev-key-klinik_a,dev-key-klinik_b,dev-key-klinik_c"))
 ALLOWED_ORIGINS = _csv_env(
     "ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:3000,http://localhost:3001"
 )
@@ -88,16 +91,6 @@ SYNTHETIC_FALLBACK_SIZE = 1000
 # the API falls back to MODEL_PATH so it can still start.
 MODEL_URI = os.getenv("MODEL_URI")
 MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI")
-
-RECOMMENDATIONS = {
-    "LOW": ["Regular follow-up in 3 months"],
-    "MEDIUM": ["Schedule follow-up in 2 weeks", "Monitor medication adherence"],
-    "HIGH": [
-        "Immediate follow-up within 48 hours",
-        "Consider home health services",
-        "Review medication plan",
-    ],
-}
 
 _training: dict[str, object] = {
     "running": False,
@@ -316,6 +309,43 @@ class PredictionRecord(BaseModel):
     created_at: datetime
 
 
+class DischargePatient(BaseModel):
+    """What the ward knows on the day before discharge."""
+
+    patient_id: str = Field(min_length=1, max_length=64)
+    age: int = Field(ge=0, le=130)
+    gender: str
+    num_conditions: int = Field(ge=0, le=50)
+    num_medications: int = Field(ge=0, le=100, description="Different medicines during the stay")
+    recent_encounters: int = Field(ge=0, le=100, description="Hospital stays in the past year")
+    discharge_medications: int = Field(ge=0, le=100, description="Medicines prescribed to go home")
+    complex_need: bool = Field(description="Found by staff in the assessment, never by the model")
+    home_care: bool = Field(description="A care service came before the hospital stay")
+
+
+class FollowUpRequest(BaseModel):
+    capacity: int = Field(ge=0, le=500, description="Phone calls the team can make")
+    patients: list[DischargePatient] = Field(min_length=1, max_length=500)
+
+
+class DecisionRequest(BaseModel):
+    patient_id: str = Field(min_length=1, max_length=64)
+    step: str
+    decision: Literal["done", "not_needed"]
+    reason: str = Field(default="", max_length=300)
+
+
+class DecisionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    patient_id: str
+    step: str
+    decision: str
+    reason: str
+    decided_by: str
+    created_at: datetime
+
+
 class IngestResponse(BaseModel):
     accepted: int
     rejected: int
@@ -370,7 +400,7 @@ async def root():
     return {
         "message": "HealthAlliance DataSpace MLOps Platform",
         "version": "1.0.0",
-        "institutions": ["DKFZ", "UKHD", "EMBL"],
+        "institutions": ["Klinik A", "Klinik B", "Klinik C"],
         "endpoints": {"docs": "/docs", "health": "/health", "predict": "/api/v1/predict"},
     }
 
@@ -478,7 +508,9 @@ async def predict(
         "confidence": round(confidence, 4),
         "predicted_readmission": bool(predicted_class),
         "model_version": model.version,
-        "recommendations": RECOMMENDATIONS[level],
+        "recommendations": [
+            step.text for step in required_steps(len(request.medications), False, False)
+        ],
     }
 
 
@@ -499,15 +531,95 @@ async def list_predictions(
     return list(rows)
 
 
+@app.post("/api/v1/followup")
+async def follow_up_list(request: FollowUpRequest, principal: str = Depends(require_auth)):
+    """Turn tomorrow's discharges into a to-do list for the staff.
+
+    The required steps come from fixed rules and never depend on the model. The model only
+    puts the extra phone calls in order, because the team cannot call everybody.
+    """
+    if len({p.patient_id for p in request.patients}) != len(request.patients):
+        raise HTTPException(422, "Each patient_id may appear only once")
+    model = _load_model()
+    scores = {
+        p.patient_id: model.predict_proba(
+            {
+                "age": p.age,
+                "num_conditions": p.num_conditions,
+                "num_medications": p.num_medications,
+                "recent_encounters": p.recent_encounters,
+                "gender_encoded": 1 if p.gender.lower() == "male" else 0,
+            }
+        )
+        for p in request.patients
+    }
+    called = order_calls(scores, request.capacity)
+    by_id = {p.patient_id: p for p in request.patients}
+    return {
+        "model_version": model.version,
+        "note": "The score only orders the calls. Staff decide every step.",
+        "patients": [
+            {
+                "patient_id": pid,
+                "score": round(scores[pid], 4),
+                "call": call,
+                "steps": [
+                    asdict(step)
+                    for step in required_steps(
+                        by_id[pid].discharge_medications,
+                        by_id[pid].complex_need,
+                        by_id[pid].home_care,
+                    )
+                ],
+            }
+            for pid, call in called
+        ],
+    }
+
+
+@app.post("/api/v1/followup/decisions", response_model=DecisionOut, status_code=201)
+async def decide(
+    request: DecisionRequest,
+    principal: str = Depends(require_auth),
+    session: Session = Depends(get_session),
+):
+    """Record what a person decided about one step or the call. Leaving it out needs a reason."""
+    if request.step not in (*STEPS, "call"):
+        raise HTTPException(422, f"Unknown step. Known steps: {', '.join(STEPS)}, call")
+    if request.decision == "not_needed" and not request.reason.strip():
+        raise HTTPException(422, "Please give a reason when a step is not needed")
+    row = FollowUpDecision(
+        patient_id=request.patient_id,
+        step=request.step,
+        decision=request.decision,
+        reason=request.reason.strip(),
+        decided_by=principal,
+    )
+    try:
+        session.add(row)
+        session.flush()
+    except SQLAlchemyError:
+        logger.exception("Could not store the decision")
+        raise HTTPException(503, "Decision store unavailable, nothing was recorded")
+    return row
+
+
+@app.get("/api/v1/followup/decisions", response_model=list[DecisionOut])
+async def list_decisions(
+    patient_id: str,
+    principal: str = Depends(require_auth),
+    session: Session = Depends(get_session),
+):
+    """All decisions for one patient, oldest first."""
+    query = select(FollowUpDecision).where(FollowUpDecision.patient_id == patient_id)
+    return list(session.scalars(query.order_by(FollowUpDecision.id)).all())
+
+
 @app.get("/api/v1/institutions")
 async def institutions(
     principal: str = Depends(require_auth), session: Session = Depends(get_session)
 ):
-    """The partner institutions, with how many predictions each has had served.
-
-    ``patient_count`` is the number of audit rows carrying that institution id. It is zero
-    until predictions are made, and it is not a headcount of the institution's population.
-    """
+    """Three invented institutions, with how many predictions each has had served."""
     rows = session.execute(
         select(Prediction.institution_id, func.count(Prediction.id)).group_by(
             Prediction.institution_id
@@ -515,9 +627,9 @@ async def institutions(
     ).all()
     counts: dict[str | None, int] = {institution: total for institution, total in rows}
     catalogue = [
-        ("dkfz", "German Cancer Research Center", "Heidelberg"),
-        ("ukhd", "University Hospital Heidelberg", "Heidelberg"),
-        ("embl", "European Molecular Biology Laboratory", "Heidelberg"),
+        ("klinik_a", "Klinik A (example)", "Invented"),
+        ("klinik_b", "Klinik B (example)", "Invented"),
+        ("klinik_c", "Klinik C (example)", "Invented"),
     ]
     return {
         "institutions": [
@@ -526,7 +638,6 @@ async def institutions(
                 "name": name,
                 "location": location,
                 "predictions_served": int(counts.get(key, 0)),
-                "patient_count": int(counts.get(key, 0)),
             }
             for key, name, location in catalogue
         ]
@@ -594,15 +705,10 @@ async def list_ingested(
 ):
     """The most recently indexed FHIR records, newest first, optionally by institution."""
     limit = max(1, min(limit, 500))
-    query = select(IngestedRecord).order_by(desc(IngestedRecord.id)).limit(limit)
+    query = select(IngestedRecord)
     if institution_id:
-        query = (
-            select(IngestedRecord)
-            .where(IngestedRecord.institution_id == institution_id)
-            .order_by(desc(IngestedRecord.id))
-            .limit(limit)
-        )
-    return list(session.scalars(query).all())
+        query = query.where(IngestedRecord.institution_id == institution_id)
+    return list(session.scalars(query.order_by(desc(IngestedRecord.id)).limit(limit)).all())
 
 
 @app.get("/api/v1/admin/users")

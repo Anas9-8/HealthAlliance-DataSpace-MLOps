@@ -5,18 +5,15 @@ import { predict } from '../api/client'
 import type { PatientRiskRequest, PatientRiskResponse } from '../types'
 
 const DEMO_PATIENTS = [
-  // HIGH: encounters>1 (+0.35) + meds>15 (+0.25) + age>65 (+0.20) + conditions>7 (+0.20) = 1.0
-  { label: 'High-risk elderly', payload: { patient_id: 'DEMO-001', age: 75, gender: 'male' as const, institution_id: 'dkfz',
+  { label: '75 years, 3 stays, many medicines', payload: { patient_id: 'DEMO-001', age: 75, gender: 'male' as const, institution_id: 'klinik_a',
     conditions: ['diabetes', 'CHF', 'hypertension', 'CKD', 'COPD', 'atrial_fibrillation', 'depression', 'anemia'],
     medications: ['metformin', 'lisinopril', 'furosemide', 'warfarin', 'aspirin', 'atorvastatin', 'carvedilol', 'amiodarone', 'spironolactone', 'allopurinol', 'insulin', 'amlodipine', 'metoprolol', 'omeprazole', 'levothyroxine', 'clopidogrel'],
     recent_encounters: 3 } },
-  // MEDIUM: age>65 (+0.20) + conditions>7 (+0.20) = 0.40
-  { label: 'Medium risk', payload: { patient_id: 'DEMO-002', age: 70, gender: 'female' as const, institution_id: 'ukhd',
+  { label: '70 years, 1 stay', payload: { patient_id: 'DEMO-002', age: 70, gender: 'female' as const, institution_id: 'klinik_b',
     conditions: ['diabetes', 'hypertension', 'obesity', 'hypothyroidism', 'depression', 'neuropathy', 'anemia', 'CKD'],
     medications: ['metformin', 'lisinopril', 'levothyroxine', 'sertraline', 'gabapentin', 'omeprazole', 'amlodipine', 'vitamin_d'],
     recent_encounters: 1 } },
-  // LOW: all factors below threshold = 0.0
-  { label: 'Low-risk young', payload: { patient_id: 'DEMO-003', age: 28, gender: 'male' as const, institution_id: 'embl',
+  { label: '28 years, healthy', payload: { patient_id: 'DEMO-003', age: 28, gender: 'male' as const, institution_id: 'klinik_c',
     conditions: [],
     medications: [],
     recent_encounters: 0 } },
@@ -49,7 +46,7 @@ export default function PredictPage() {
     <div className="space-y-6 max-w-5xl">
       {/* Demo buttons */}
       <div className="flex flex-wrap gap-2">
-        <span className="text-sm text-gray-500 self-center mr-1">Quick demo:</span>
+        <span className="text-sm text-gray-500 self-center mr-1">Invented examples:</span>
         {DEMO_PATIENTS.map((d) => (
           <button key={d.label} onClick={() => loadDemo(d.payload)}
             className="text-xs bg-white border border-gray-300 hover:border-blue-400 hover:text-blue-600 text-gray-600 rounded-lg px-3 py-1.5 transition-colors">
@@ -82,13 +79,12 @@ export default function PredictPage() {
                 <th className="pb-2 font-medium text-gray-500">Patient ID</th>
                 <th className="pb-2 font-medium text-gray-500">Risk Score</th>
                 <th className="pb-2 font-medium text-gray-500">Level</th>
-                <th className="pb-2 font-medium text-gray-500">Confidence</th>
               </tr></thead>
               <tbody>
                 {history.map((h, i) => (
                   <tr key={i} className="border-b last:border-0">
                     <td className="py-2 font-mono text-gray-700">{h.patient_id}</td>
-                    <td className="py-2">{(h.readmission_risk * 100).toFixed(0)}%</td>
+                    <td className="py-2">{h.readmission_risk.toFixed(2)}</td>
                     <td className="py-2">
                       <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
                         h.risk_level === 'HIGH' ? 'bg-red-100 text-red-700'
@@ -96,7 +92,6 @@ export default function PredictPage() {
                         : 'bg-green-100 text-green-700'
                       }`}>{h.risk_level}</span>
                     </td>
-                    <td className="py-2 text-gray-500">{(h.confidence * 100).toFixed(0)}%</td>
                   </tr>
                 ))}
               </tbody>

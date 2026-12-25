@@ -13,7 +13,7 @@ interface ToolCard {
 const TOOLS: ToolCard[] = [
   {
     name: 'Grafana',
-    description: 'Interactive dashboards for API performance and ML metrics. Import the dashboard from monitoring/grafana-dashboard.json.',
+    description: 'Shows how fast the API answers and what the model predicts. Import monitoring/grafana-dashboard.json once.',
     url: 'http://localhost:3001',
     port: 3001,
     color: 'border-orange-200 bg-orange-50',
@@ -21,7 +21,7 @@ const TOOLS: ToolCard[] = [
   },
   {
     name: 'Prometheus',
-    description: 'Raw metrics collection and querying. Scrapes the API metrics endpoint every 15 seconds.',
+    description: 'Collects the numbers of the API every 15 seconds.',
     url: 'http://localhost:9091',
     port: 9091,
     color: 'border-red-200 bg-red-50',
@@ -36,7 +36,7 @@ const TOOLS: ToolCard[] = [
   },
   {
     name: 'MLflow',
-    description: 'Experiment tracking. Shows training run history, parameters, ROC-AUC scores, and feature importance.',
+    description: 'Keeps every training run with its settings and its ROC-AUC.',
     url: 'http://localhost:5050',
     port: 5050,
     color: 'border-teal-200 bg-teal-50',
@@ -44,7 +44,7 @@ const TOOLS: ToolCard[] = [
   },
   {
     name: 'MinIO Console',
-    description: 'S3-compatible object storage. Stores DVC-tracked data files and MLflow model artifacts.',
+    description: 'File storage on your own computer: imported records and data versions (DVC).',
     url: 'http://localhost:9001',
     port: 9001,
     color: 'border-indigo-200 bg-indigo-50',
@@ -52,7 +52,7 @@ const TOOLS: ToolCard[] = [
   },
   {
     name: 'Apache Airflow',
-    description: 'Pipeline scheduler. Runs two DAGs: daily FHIR data ingestion from all 3 institutions, and weekly model retraining. Login: admin / admin123.',
+    description: 'Runs two pipelines: every day it reads the FHIR data of the three invented clinics, every week it trains the model again. Login: admin / admin123.',
     url: 'http://localhost:8085',
     port: 8085,
     color: 'border-green-200 bg-green-50',
@@ -64,8 +64,7 @@ export default function MonitoringPage() {
   return (
     <div className="space-y-6 max-w-4xl">
       <p className="text-sm text-gray-500">
-        All monitoring tools run locally via Docker. Click "Open" to launch in a new tab.
-        Login for Grafana: <code className="bg-gray-100 px-1 rounded">admin / admin_change_in_production</code>
+        These tools run on this computer with Docker. Login for Grafana: <code className="bg-gray-100 px-1 rounded">admin / admin_change_in_production</code>
       </p>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -103,20 +102,18 @@ export default function MonitoringPage() {
         ))}
       </div>
 
-      {/* Grafana setup guide */}
       <div className="bg-white rounded-xl border shadow-sm p-5">
         <h3 className="font-semibold text-gray-800 mb-3">How to load the Grafana dashboard</h3>
         <ol className="space-y-2 text-sm text-gray-600 list-decimal list-inside">
           <li>Open <a href="http://localhost:3001" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Grafana (localhost:3001)</a> and login</li>
           <li>Click the <strong>≡ menu</strong> → <strong>Dashboards</strong> → <strong>Import</strong></li>
           <li>Upload the file <code className="bg-gray-100 px-1 rounded">monitoring/grafana-dashboard.json</code></li>
-          <li>Click <strong>Import</strong> — done!</li>
+          <li>Click <strong>Import</strong></li>
         </ol>
       </div>
 
-      {/* Metrics reference */}
       <div className="bg-white rounded-xl border shadow-sm p-5">
-        <h3 className="font-semibold text-gray-800 mb-3">Metrics Reference</h3>
+        <h3 className="font-semibold text-gray-800 mb-3">What is measured</h3>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>

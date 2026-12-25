@@ -1,36 +1,11 @@
 ---
-# AWS ALB Ingress — routes HTTPS traffic to API and frontend
-# Prerequisites:
-#   1. AWS Load Balancer Controller installed in the cluster
-#   2. ACM certificate ARN from `terraform output acm_certificate_arn`
-#   3. EKS subnet tags: kubernetes.io/role/elb = 1 (public) or internal-elb = 1 (private)
-#
-# The hosts below use example.com, which RFC 2606 reserves for documentation. They are valid
-# RFC 1123 names, so this Ingress applies cleanly; replace them with the real domain before
-# pointing DNS anywhere. An invalid placeholder here is rejected by the API server.
-#
-# After deploying, get the ALB hostname:
-#   kubectl get ingress healthalliance-ingress -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
-#
+# Sends web traffic to the API and the website. example.com is reserved for documentation:
+# replace both hosts with real names and add your ingress controller before using this.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: healthalliance-ingress
   namespace: default
-  annotations:
-    kubernetes.io/ingress.class: alb
-    alb.ingress.kubernetes.io/scheme: internet-facing
-    alb.ingress.kubernetes.io/target-type: ip
-    # Replace with: terraform output acm_certificate_arn
-    alb.ingress.kubernetes.io/certificate-arn: "REPLACE_WITH_ACM_CERT_ARN"
-    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
-    # Redirect all HTTP → HTTPS
-    alb.ingress.kubernetes.io/ssl-redirect: "443"
-    alb.ingress.kubernetes.io/healthcheck-path: /health
-    alb.ingress.kubernetes.io/healthcheck-interval-seconds: "30"
-    alb.ingress.kubernetes.io/success-codes: "200"
-    # Enable access logs to S3 (optional, set bucket name)
-    # alb.ingress.kubernetes.io/load-balancer-attributes: access_logs.s3.enabled=true,access_logs.s3.bucket=my-bucket
 spec:
   rules:
     # API — all /api/*, /health, /docs, /redoc routes

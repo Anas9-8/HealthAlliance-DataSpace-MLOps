@@ -18,12 +18,30 @@ export interface PatientRiskResponse {
   recommendations: string[]
 }
 
+export interface DischargePatient {
+  patient_id: string
+  age: number
+  gender: 'male' | 'female'
+  num_conditions: number
+  num_medications: number
+  recent_encounters: number
+  discharge_medications: number
+  complex_need: boolean
+  home_care: boolean
+}
+
+export interface FollowupPatient {
+  patient_id: string
+  score: number
+  call: boolean
+  steps: { id: string; text: string; source: string }[]
+}
+
 export interface Institution {
   id: string
   name: string
   location: string
   predictions_served: number
-  patient_count: number
 }
 
 export interface HealthStatus {

@@ -7,7 +7,6 @@ data:
   api-workers: "4"
   log-level: "info"
   environment: "production"
-  aws-region: "eu-central-1"
   # example.com is the RFC 2606 documentation domain. Replace both hosts with the real domain,
   # and keep them in step with the hosts in ingress.yaml.
   allowed-origins: "https://app.healthalliance.example.com,https://api.healthalliance.example.com"

@@ -228,18 +228,3 @@ def generate_training_data(n_patients: int = 1000, seed: int = 42) -> pd.DataFra
             "readmitted": (risk > 0.40).astype(int),
         }
     )
-
-
-def parse_institution_data(institution_id: str, records: list[dict]) -> pd.DataFrame:
-    """Build a DataFrame of valid FHIR records for one institution, skipping invalid ones."""
-    rows = [
-        {
-            "patient_id": r["id"],
-            "institution": institution_id,
-            "gender": r["gender"],
-            "birth_date": r["birthDate"],
-        }
-        for r in records
-        if validate_fhir_record(r)
-    ]
-    return pd.DataFrame(rows)

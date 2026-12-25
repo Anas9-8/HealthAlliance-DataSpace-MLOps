@@ -85,7 +85,7 @@ kubectl rollout status deployment/healthalliance-postgres --timeout="$ROLLOUT_TI
 echo "== waiting for the API"
 kubectl rollout status deployment/healthalliance-api --timeout="$ROLLOUT_TIMEOUT"
 
-echo "== asserting the objects the CV describes exist and are what they claim"
+echo "== checking that every object exists and is wired as documented"
 kubectl get horizontalpodautoscaler healthalliance-api-hpa \
   -o jsonpath='{.spec.scaleTargetRef.kind}/{.spec.scaleTargetRef.name} min={.spec.minReplicas} max={.spec.maxReplicas}{"\n"}'
 kubectl get serviceaccount healthalliance-api healthalliance-deployer -o name

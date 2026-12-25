@@ -1,5 +1,7 @@
 import axios from 'axios'
 import type {
+  DischargePatient,
+  FollowupPatient,
   HealthStatus,
   Institution,
   LoginResponse,
@@ -19,7 +21,7 @@ const http = axios.create({
   timeout: 15_000,
 })
 
-// Attach auth header dynamically
+// Every request carries the token of the person who is signed in, so the audit trail shows who did it
 http.interceptors.request.use((config) => {
   try {
     const stored = localStorage.getItem('ha_user')
@@ -37,25 +39,25 @@ export async function loginApi(username: string, password: string): Promise<Logi
   return data
 }
 
-// ---------- Predict (also send X-API-Key for backward compat) ----------
+// ---------- Predict ----------
 export async function predict(request: PatientRiskRequest): Promise<PatientRiskResponse> {
-  const keyMap: Record<string, string> = {
-    dkfz: 'dev-key-dkfz',
-    ukhd: 'dev-key-ukhd',
-    embl: 'dev-key-embl',
-  }
-  const apiKey = keyMap[request.institution_id ?? 'dkfz'] ?? 'dev-key-dkfz'
-  const { data } = await http.post<PatientRiskResponse>('/predict', request, {
-    headers: { 'X-API-Key': apiKey },
-  })
+  const { data } = await http.post<PatientRiskResponse>('/predict', request)
   return data
+}
+
+// ---------- Follow-up after discharge ----------
+export async function getFollowup(capacity: number, patients: DischargePatient[]): Promise<FollowupPatient[]> {
+  const { data } = await http.post<{ patients: FollowupPatient[] }>('/followup', { capacity, patients })
+  return data.patients
+}
+
+export async function decide(patient_id: string, step: string, decision: 'done' | 'not_needed', reason: string): Promise<void> {
+  await http.post('/followup/decisions', { patient_id, step, decision, reason })
 }
 
 // ---------- Institutions ----------
 export async function getInstitutions(): Promise<Institution[]> {
-  const { data } = await http.get<{ institutions: Institution[] }>('/institutions', {
-    headers: { 'X-API-Key': 'dev-key-dkfz' },
-  })
+  const { data } = await http.get<{ institutions: Institution[] }>('/institutions')
   return data.institutions
 }
 

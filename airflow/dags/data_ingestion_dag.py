@@ -21,7 +21,7 @@ from airflow.operators.python import PythonOperator
 logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = os.getenv("PROJECT_ROOT", "/opt/airflow/project")
-INSTITUTIONS = ["dkfz", "ukhd", "embl"]
+INSTITUTIONS = ["klinik_a", "klinik_b", "klinik_c"]
 RECORDS_PER_INSTITUTION = 5
 MINIO_ENDPOINT = os.getenv("ONPREM_S3_ENDPOINT", "http://minio:9000")
 BUCKET = os.getenv("ONPREM_S3_BUCKET", "healthalliance-onprem-data")
@@ -210,7 +210,7 @@ def index_in_postgres(**context):
 
 with DAG(
     dag_id="fhir_data_ingestion",
-    description="Daily FHIR data ingestion from DKFZ, UKHD and EMBL",
+    description="Daily FHIR data ingestion from Klinik A, Klinik B and Klinik C",
     schedule_interval="@daily",
     start_date=datetime(2024, 1, 1),
     catchup=False,

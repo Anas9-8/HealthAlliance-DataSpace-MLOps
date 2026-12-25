@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom'
 import {
   LayoutDashboard,
   Stethoscope,
+  ListChecks,
   Building2,
   BarChart2,
   ShieldCheck,
@@ -11,6 +12,7 @@ import { useAuth } from '../auth/AuthContext'
 
 const NAV = [
   { to: '/',             label: 'Dashboard',    icon: LayoutDashboard },
+  { to: '/followup',     label: 'Call list',    icon: ListChecks },
   { to: '/predict',      label: 'Predict Risk', icon: Stethoscope },
   { to: '/institutions', label: 'Institutions', icon: Building2 },
   { to: '/monitoring',   label: 'Monitoring',   icon: BarChart2 },
@@ -73,10 +75,10 @@ export default function Sidebar() {
 
       {/* Institutions */}
       <div className="px-5 py-4 border-t border-blue-800">
-        <p className="text-blue-400 text-xs mb-2 font-semibold uppercase tracking-wider">Partners</p>
-        {['DKFZ', 'UKHD', 'EMBL'].map((inst) => (
+        <p className="text-blue-400 text-xs mb-2 font-semibold uppercase tracking-wider">Invented clinics</p>
+        {['Klinik A', 'Klinik B', 'Klinik C'].map((inst) => (
           <div key={inst} className="flex items-center gap-2 py-0.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-green-400 shrink-0" />
+            <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
             <span className="text-blue-300 text-xs">{inst}</span>
           </div>
         ))}

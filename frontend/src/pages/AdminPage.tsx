@@ -10,7 +10,7 @@ export default function AdminPage() {
   const [usersLoading, setUsersLoading] = useState(true)
   const [newUsername, setNewUsername] = useState('')
   const [newPassword, setNewPassword] = useState('')
-  const [newRole, setNewRole] = useState('user')
+  const [newRole, setNewRole] = useState('analyst')
   const [createError, setCreateError] = useState('')
   const [createSuccess, setCreateSuccess] = useState('')
 
@@ -48,7 +48,7 @@ export default function AdminPage() {
     try {
       await createUser(newUsername, newPassword, newRole)
       setCreateSuccess(`User "${newUsername}" created successfully.`)
-      setNewUsername(''); setNewPassword(''); setNewRole('user')
+      setNewUsername(''); setNewPassword(''); setNewRole('analyst')
       loadUsers()
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
@@ -112,7 +112,7 @@ export default function AdminPage() {
                   </td>
                   <td className="py-2.5">
                     {u.username !== me?.username && (
-                      <button onClick={() => handleDelete(u.id, u.username)} className="text-red-500 hover:text-red-700 p-1 rounded hover:bg-red-50">
+                      <button onClick={() => handleDelete(u.id, u.username)} aria-label={`Delete ${u.username}`} className="text-red-500 hover:text-red-700 p-1 rounded hover:bg-red-50">
                         <Trash2 size={14} />
                       </button>
                     )}
@@ -131,13 +131,13 @@ export default function AdminPage() {
           {createError && <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2 mb-3">{createError}</p>}
           {createSuccess && <p className="text-xs text-green-600 bg-green-50 border border-green-200 rounded px-3 py-2 mb-3">{createSuccess}</p>}
           <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <input type="text" placeholder="Username" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} required
+            <input type="text" aria-label="Username" placeholder="Username" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} required
               className="border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-            <input type="password" placeholder="Password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required
+            <input type="password" minLength={8} aria-label="Password" placeholder="Password, at least 8 characters" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required
               className="border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-            <select value={newRole} onChange={(e) => setNewRole(e.target.value)}
+            <select aria-label="Role" value={newRole} onChange={(e) => setNewRole(e.target.value)}
               className="border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-              <option value="user">User</option>
+              <option value="analyst">Analyst</option>
               <option value="admin">Admin</option>
             </select>
             <button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg px-4 py-2 transition-colors">
@@ -155,8 +155,8 @@ export default function AdminPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
           <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Training samples</label>
-            <input type="number" min={100} max={10000} value={nPatients} onChange={(e) => setNPatients(Number(e.target.value))}
+            <label htmlFor="rows" className="block text-xs font-medium text-gray-600 mb-1">Invented rows, only used if the public data set is missing</label>
+            <input id="rows" type="number" min={100} max={10000} value={nPatients} onChange={(e) => setNPatients(Number(e.target.value))}
               className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
           </div>
           <div className="flex items-end">

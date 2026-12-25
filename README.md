@@ -1,199 +1,103 @@
-# HealthAlliance DataSpace MLOps
+<a href="https://anas9-8.github.io/healthalliance/"><img src="docs/bild.jpg" width="100%" alt="A patient room in the evening: files, a list on the screen, a telephone and a view of the city"></a>
 
-A demonstration of the whole path around a prediction model: prepare data, train, keep versions, answer requests, record every answer and watch the service. The example predicts whether a patient comes back to hospital within 30 days, using a public dataset.
+<h1 align="center">HealthAlliance: who needs a call after leaving hospital?</h1>
 
-[![100 decision trees as a 3D forest, each showing its real vote](docs/bild.jpg)](https://anas9-8.github.io/healthalliance/)
+<p align="center">Fixed rules say what every patient needs. A model only suggests <b>the order of extra calls</b>. People decide.</p>
 
-**[Try it in your browser](https://anas9-8.github.io/healthalliance/)** (German and English, nothing to install)
+<p align="center"><a href="https://anas9-8.github.io/healthalliance/"><img src="docs/demo.svg" height="48" alt="Open the 3D demo"></a></p>
 
-![Flow from input to output](docs/ablauf.svg)
+<p align="center"><code>Python</code> <code>scikit-learn</code> <code>MLflow</code> <code>DVC</code> <code>Airflow</code> <code>FastAPI</code> <code>PostgreSQL</code> <code>Docker</code> <code>Kubernetes</code> <code>GitHub Actions</code></p>
 
-**Please read this first:** the model is weak (ROC-AUC 0.63, where 0.5 is guessing) and not usable for real patients. The value of the project is the path around the model. The prediction service is not deployed anywhere, it is not a federated system, and it is not certified for data protection. The institution names in the code are only examples, there is no cooperation with them.
+> [!TIP]
+> **This model is weak, and the project says so.** ROC-AUC 0.63, where 0.5 is guessing. The interesting question is what a weak model may still do, and what it must never do. In the demo, try to make it remove a required step.
 
-This project was built with the help of AI tools. Simple explanation in German: [ERKLAERUNG.md](ERKLAERUNG.md).
+> [!IMPORTANT]
+> All patients shown are invented. The model must not be used for real patients. The service is not deployed anywhere, it is not a medical product and nobody has audited its data protection.
 
-## The problem
-
-Hospitals want to know which patients are likely to be readmitted soon after discharge, so they
-can follow up early. Patient data is sensitive and sits in separate institutions, so a shared
-model has to be built carefully. This project models that setting with a public dataset and a
-service that scores individual patients.
+<table><tr><td width="33%" valign="top"><b>The problem</b><br><br>After discharge people should be well cared for, but a team cannot call everyone. In the public dataset used here, around one in nine hospital stays ends with a return within 30 days.</td><td width="33%" valign="top"><b>Rules first</b><br><br>Required steps such as a medication plan come from the German framework agreement on discharge management, with paragraph. The model cannot change them.</td><td width="33%" valign="top"><b>Then the model</b><br><br>100 decision trees vote on the order of extra calls. Staff may decide otherwise and write down why. Every decision is stored.</td></tr></table>
 
 ## How it works
 
-A FastAPI service loads a trained scikit-learn model and scores patient records. The score
-returned is the model's predicted probability. Every prediction is written to PostgreSQL with
-the version of the model that produced it, which is what makes the endpoint auditable. A React
-dashboard calls the API. Prometheus scrapes API metrics and Grafana charts them.
+![BPMN plan of the project](docs/prozess.svg)
 
-The path from data to a served prediction:
+Training and daily work are two separate paths. They meet only in one place: the stored model version. The plan is a real BPMN 2.0 file: [docs/prozess.bpmn](docs/prozess.bpmn). It opens, for example, at [bpmn.io](https://demo.bpmn.io/).
 
-1. `dvc repro` runs three stages: download the UCI source, reduce it to
-   `data/processed/patients.csv`, then train.
-2. Training logs parameters, metrics, the classification report, the feature importances and the
-   model to MLflow, and registers a new version of `HealthAllianceReadmissionModel`.
-3. The API loads either that registered version, through `MODEL_URI`, or the local artefact.
-4. `POST /api/v1/predict` calls `predict_proba` and `predict`, derives the risk band from that
-   probability, writes the audit row, and returns the result.
-5. Prometheus scrapes the metrics port. Grafana visualises them.
+## Does the order help?
 
-## Quick start
+Measured on 20,353 hospital stays the model had never seen, 2,271 of them followed by a return within 30 days (`python scripts/measure_followup.py`):
 
-Three commands. The API trains on the bundled CSV at first start, and stores its state in a
-local SQLite file, so no external services are required.
+| The team can call | Returns found with the order | At random |
+|---|---|---|
+| 5 % | 12 % | 5 % |
+| 10 % | 20 % | 10 % |
+| 20 % | 34 % | 20 % |
+| 30 % | 47 % | 30 % |
 
+Better than chance, but two of three are still missed at 20 %. Whether a call prevents a return was not studied here.
+
+## Files and folders
+
+```text
+src/followup.py               required steps and order of calls
+src/api/                      web service (FastAPI)
+src/models/, src/pipelines/   training and model versions
+src/db/                       stores every answer and decision (PostgreSQL)
+scripts/                      prepare data, train, measure
+dvc.yaml                      the steps from dataset to model, can be repeated exactly
+airflow/dags/                 starts them every day and every week
+frontend/                     website (React)
+docker-compose.yml            starts everything on one computer
+k8s/, deploy/kind/            the same for Kubernetes, tested in a small cluster
+monitoring/                   Prometheus and Grafana
+docs/                         architecture, API, decisions, limitations
+tests/                        run with PostgreSQL on every push
 ```
-make setup
+
+## Run it
+
+<details>
+<summary><b>Only the web service</b></summary>
+
+```bash
+make setup      # installs, creates .env with a random secret
 make test
-make run
+make run        # then open http://localhost:8000/docs
 ```
 
-`make setup` also writes a `.env` with a generated `JWT_SECRET`. The API refuses to start
-without one.
+The service trains the model at the first start and needs nothing else.
 
-Then, in another shell:
+</details>
 
-```
-curl http://localhost:8000/health
-curl http://localhost:8000/health/ready
-```
+<details>
+<summary><b>Everything together with Docker</b></summary>
 
-Interactive API docs are at `http://localhost:8000/docs`.
-
-## The full stack
-
-```
+```bash
 make up
 ```
 
-This builds and starts 8 services: the API, the React frontend, PostgreSQL, MLflow, Prometheus,
-Grafana, MinIO and Airflow. Open `http://localhost:5173` and sign in with `admin` / `admin123`.
+This starts the web service, website, PostgreSQL, MLflow, Airflow, MinIO, Prometheus and Grafana. The addresses are in [docs/run.md](docs/run.md).
 
-With the stack running:
+</details>
 
-```
-# a prediction, recorded in PostgreSQL
-curl -X POST http://localhost:8000/api/v1/predict \
-  -H 'Content-Type: application/json' -H 'X-API-Key: dev-key-dkfz' \
-  -d '{"patient_id":"P1","age":75,"gender":"male","conditions":["diabetes"],
-       "medications":["metformin"],"recent_encounters":3,"institution_id":"dkfz"}'
+<details>
+<summary><b>What is tested</b></summary>
 
-# a real training run, logged and registered in MLflow at http://localhost:5050
-MLFLOW_TRACKING_URI=http://localhost:5050 make train
+- The Python tests run on every push, with PostgreSQL.
+- The same list of cases checks the Python code and the version in the browser (`tests/followup_cases.json`).
+- The Kubernetes files are checked and applied to a small test cluster that is deleted afterwards. There is no permanent deployment.
+- The Airflow jobs are checked in their own Docker image.
 
-# the DAGs
-docker compose exec airflow python /opt/airflow/project/scripts/check_dags.py
-docker compose exec airflow airflow dags test model_retraining 2024-01-01
-```
+</details>
 
-Other targets: `make test-postgres` runs the suite against PostgreSQL, `make dvc-repro`
-reproduces the data and training pipeline, `make k8s-validate` validates every Kubernetes
-manifest, `scripts/kind_smoke.sh` applies them to a throwaway cluster, `make tf-validate`
-checks the Terraform, `make ci-lint` lints the workflows, and `make lint` runs Black, Flake8
-and Mypy.
+More detail: [architecture](docs/architecture.md), [API](docs/api_documentation.md), [design decisions](docs/DESIGN_DECISIONS.md), [data and FHIR records](docs/data.md).
 
-## What is verified
+## Limits
 
-Every number here was produced by running the code. Full detail with pointers is in
-[docs/VERIFIED_FACTS.md](docs/VERIFIED_FACTS.md).
+- The data comes from US hospitals, 1999 to 2008. It cannot be transferred to a German hospital.
+- Five simple details per patient are not enough for a good prediction. The scores are not calibrated: 0.6 does not mean 60 percent.
+- The list of required steps is a shortened example and does not replace the agreement or the rules of a hospital.
+- No connection to a hospital information system. Records in FHIR format can be checked, only the resource Patient.
 
-- The dataset has 101,763 rows. The 30-day readmission rate is 11.16 percent.
-- The model is a RandomForest with 100 trees and `max_depth=10`, evaluated on an 80/20
-  stratified split. ROC-AUC is 0.6319 and PR-AUC is 0.1880.
-- The prediction endpoint returns the model's probability. The risk band is a cut point on that
-  same probability. Nothing else computes a score.
-- Every prediction is written to the database with its model version. A failed write returns
-  503 rather than a silent success.
-- Passwords are bcrypt hashed at cost 12. `JWT_SECRET` has no default and the API will not start
-  without it.
-- FHIR Patient records are validated against the generated R4B `Patient` StructureDefinition,
-  plus the AdministrativeGender binding and a documented ingestion profile, and rejected with
-  the specific reason and the layer that rejected them.
-- Every accepted record is indexed in PostgreSQL with a link to the object holding its payload.
-  Rejected records are indexed nowhere.
-- Two MLflow runs and two registered model versions exist, one from the CLI and one from the
-  Airflow DAG.
-- Prometheus scrapes the API and holds the project metrics, with 4 alert rules loaded and
-  evaluating. Rules needing exporters that are not deployed are disabled rather than left
-  looking operational.
-- The autoscaler is exercised, not just declared: the kind run installs metrics-server, drives
-  load at the prediction endpoint, and fails unless the HPA raises the replica count. The last
-  run scaled from 2 to 3.
-- Both Airflow DAGs parse and have been run end to end with state `success`.
-- kubeconform validates 24 Kubernetes resources across 13 files with zero errors, and CI then
-  applies every manifest to an ephemeral kind cluster where the API reaches a ready state and
-  answers `/health/ready` against the PostgreSQL running beside it. Nothing is deployed to a
-  persistent or cloud cluster.
-- The Terraform is formatted, valid and tflint clean in CI. It has never been applied, and no
-  plan has been run against real infrastructure.
-- The suite has 214 tests. 208 pass in the project virtualenv and 6 DAG integrity cases run in
-  the Airflow image. Line coverage of `src` is 89 percent.
-- The API exposes 17 routes and 6 custom Prometheus metrics.
+The full list is in [docs/LIMITATIONS.md](docs/LIMITATIONS.md). License: [MIT](LICENSE). Dataset: Diabetes 130-US Hospitals, UCI Machine Learning Repository.
 
-## Design decisions
-
-The significant choices, with alternatives and trade-offs, are in
-[docs/DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md). The main ones: serve the model rather than
-a rule and accept its modest accuracy, make the database required so the audit trail is real,
-fail a prediction whose audit row cannot be written, require `JWT_SECRET` from the environment,
-log the model to MLflow as a scaler and classifier pipeline, and grant the API's Kubernetes
-ServiceAccount nothing at all.
-
-## Limitations
-
-Read [docs/LIMITATIONS.md](docs/LIMITATIONS.md) before drawing conclusions. In short:
-
-- The model is weak. ROC-AUC 0.6319 with five coarse features is not clinically useful, and the
-  probabilities are not calibrated.
-- The data is US hospital data from 1999 to 2008. There is no live institution feed. The
-  ingestion DAG generates synthetic FHIR records.
-- FHIR validation covers the base R4B Patient resource. It consults no terminology server,
-  applies no profile beyond the base definition, and evaluates no FHIRPath invariant.
-- Airflow runs standalone on SQLite with the SequentialExecutor, which is a development
-  topology.
-- The Kubernetes manifests are applied to a throwaway kind cluster in CI, not to a persistent
-  or cloud cluster. The Terraform is validated but has never been applied. There is no live URL
-  and no uptime to report. The compliance documents describe intended handling, not an audited
-  system.
-
-## Data versioning
-
-DVC drives the pipeline. See [docs/data_versioning.md](docs/data_versioning.md) for the stages,
-what is cached, and how to switch the remote to MinIO or S3.
-
-## Tech stack
-
-- API: FastAPI, Pydantic v2, Uvicorn
-- ML: scikit-learn, pandas, numpy
-- Experiment tracking and registry: MLflow
-- Data versioning: DVC
-- Orchestration: Apache Airflow
-- Database: PostgreSQL with SQLAlchemy 2
-- Frontend: React, TypeScript, Vite, Tailwind CSS
-- Monitoring: Prometheus, Grafana
-- Storage: MinIO
-- Containers and infrastructure: Docker Compose, Kubernetes manifests, Terraform
-- CI: GitHub Actions
-
-## Project structure
-
-```
-src/api/          FastAPI app: routes, auth, metrics middleware
-src/auth/         Password hashing, JWT issuing, seeded accounts
-src/db/           SQLAlchemy engine, schema and sessions
-src/models/       RandomForest training, inference, serialization
-src/data/         FHIR validation and feature engineering
-src/pipelines/    Training pipeline with MLflow logging and registration
-src/monitoring/   Prometheus metric definitions
-frontend/         React dashboard
-tests/            Pytest suite
-scripts/          Data preparation, training, DAG and manifest checks
-airflow/          DAGs and the Airflow image
-k8s/              Kubernetes manifests, including RBAC
-infra/terraform/  AWS infrastructure files
-docs/             Architecture, compliance, and the verification documents
-```
-
-## License
-
-[MIT](LICENSE)
+Built with the help of AI tools. Simple explanation in German, with interview questions: [ERKLAERUNG.md](ERKLAERUNG.md).

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    [[0, false, false], ["plan", "letter"]],
+    [[2, false, false], ["plan", "letter"]],
+    [[3, false, false], ["plan", "letter", "medication_plan"]],
+    [[1, true, false], ["plan", "letter", "appointment"]],
+    [[5, true, true], ["plan", "letter", "medication_plan", "appointment", "care_service"]]
+  ],
+  "calls": [
+    [[{"a": 0.2, "b": 0.9, "c": 0.5}, 2], [["b", true], ["c", true], ["a", false]]],
+    [[{"b": 0.5, "a": 0.5}, 1], [["a", true], ["b", false]]],
+    [[{"a": 0.9}, 0], [["a", false]]]
+  ]
+}

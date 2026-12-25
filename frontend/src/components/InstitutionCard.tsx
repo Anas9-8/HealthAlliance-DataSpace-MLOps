@@ -5,9 +5,9 @@ interface Props {
 }
 
 const COLORS: Record<string, string> = {
-  dkfz: 'bg-blue-100 text-blue-800',
-  ukhd: 'bg-green-100 text-green-800',
-  embl: 'bg-purple-100 text-purple-800',
+  klinik_a: 'bg-blue-100 text-blue-800',
+  klinik_b: 'bg-green-100 text-green-800',
+  klinik_c: 'bg-purple-100 text-purple-800',
 }
 
 export default function InstitutionCard({ institution }: Props) {

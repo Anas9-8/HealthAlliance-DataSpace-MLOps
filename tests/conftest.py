@@ -11,7 +11,7 @@ import tempfile
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-os.environ.setdefault("API_KEYS", "dev-key-dkfz,dev-key-ukhd,dev-key-embl")
+os.environ.setdefault("API_KEYS", "dev-key-klinik_a,dev-key-klinik_b,dev-key-klinik_c")
 os.environ.setdefault("JWT_SECRET", "test-secret-not-used-outside-the-test-suite")
 os.environ.setdefault("MODEL_OUTPUT_PATH", "models/readmission_model.pkl")
 

@@ -36,7 +36,7 @@ export default function LoginPage() {
             <Activity size={32} className="text-white" />
           </div>
           <h1 className="text-white text-2xl font-bold">HealthAlliance DataSpace</h1>
-          <p className="text-blue-200 text-sm mt-1">MLOps Platform · DKFZ · UKHD · EMBL</p>
+          <p className="text-blue-200 text-sm mt-1">Demo with three invented clinics</p>
         </div>
 
         {/* Card */}
@@ -51,10 +51,12 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Username</label>
+              <label htmlFor="username" className="block text-sm font-medium text-gray-700 mb-1">Username</label>
               <div className="relative">
                 <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
+                  id="username"
+                  autoComplete="username"
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
@@ -66,10 +68,12 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+              <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">Password</label>
               <div className="relative">
                 <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
+                  id="password"
+                  autoComplete="current-password"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -91,7 +95,7 @@ export default function LoginPage() {
 
           {/* Demo credentials */}
           <div className="mt-6 pt-4 border-t border-gray-100">
-            <p className="text-xs text-gray-500 font-medium mb-2">Demo credentials</p>
+            <p className="text-xs text-gray-500 font-medium mb-2">Accounts for the local demo</p>
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => { setUsername('admin'); setPassword('admin123') }}

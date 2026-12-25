@@ -23,7 +23,7 @@ spec:
         fsGroup: 1000
       containers:
       - name: api
-        image: ACCOUNT_ID.dkr.ecr.eu-central-1.amazonaws.com/healthalliance-mlops-app:latest
+        image: healthalliance-mlops-app:latest
         imagePullPolicy: Always
         ports:
         - containerPort: 8000

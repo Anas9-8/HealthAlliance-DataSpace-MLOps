@@ -2,22 +2,13 @@
 # It lives outside k8s/ because the base is the whole k8s/ directory, and kustomize refuses a
 # base that contains its own overlay.
 #
-# It changes exactly three things, and nothing else, so what CI applies stays as close to the
-# real manifests as it can be:
+# It changes only what one small test computer cannot offer:
 #
-#   1. The API and frontend images point at ECR. kind has no ECR, so both are replaced with
-#      images built from this repository and loaded into the node.
-#   2. The PersistentVolumeClaim asks for the gp2 storage class, which exists on EKS. kind
-#      ships the local-path provisioner as "standard".
-#   3. Replicas drop to 1. A single kind node has no room for three API pods at their declared
-#      CPU request, and the point of the run is that the objects are accepted and the pods
-#      become ready, not that they scale.
-#   4. imagePullPolicy becomes IfNotPresent. The images are side loaded into the node with
-#      `kind load`, and Always would make the kubelet try to pull them from a registry that
-#      does not exist.
-#   5. The HorizontalPodAutoscaler floor drops from 3 to 1. The HPA is still applied and still
-#      checked, but its minReplicas would otherwise immediately scale the deployment back to
-#      three pods, which one kind node cannot hold at the declared memory request.
+#   1. The API and website images are built from this repository and loaded into the node.
+#   2. The database asks for 1 GiB instead of the full size.
+#   3. One copy of the API instead of three. One node has no room for three.
+#   4. imagePullPolicy becomes IfNotPresent, because these images are in no registry.
+#   5. The autoscaler starts from one copy. It is still applied and still tested.
 #
 # secrets-template.yaml is not included. It is documentation of the Secret schema, and the
 # Secret is generated below with values that only exist for the lifetime of the cluster.
@@ -28,7 +19,7 @@ resources:
   - ../../k8s
 
 images:
-  - name: ACCOUNT_ID.dkr.ecr.eu-central-1.amazonaws.com/healthalliance-mlops-app
+  - name: healthalliance-mlops-app
     newName: healthalliance-kind/api
     newTag: smoke
   - name: healthalliance-mlops-frontend
@@ -88,9 +79,6 @@ patches:
       kind: PersistentVolumeClaim
       name: postgres-pvc
     patch: |-
-      - op: replace
-        path: /spec/storageClassName
-        value: standard
       - op: replace
         path: /spec/resources/requests/storage
         value: 1Gi

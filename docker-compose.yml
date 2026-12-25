@@ -57,7 +57,7 @@ services:
     environment:
       - DATABASE_URL=postgresql://healthalliance:healthalliance_password_change_in_production@postgres:5432/healthalliance_db
       - MLFLOW_TRACKING_URI=http://mlflow:5000
-      - API_KEYS=dev-key-dkfz,dev-key-ukhd,dev-key-embl
+      - API_KEYS=dev-key-klinik_a,dev-key-klinik_b,dev-key-klinik_c
       - ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000,http://localhost:3001
       # Required. `make env` writes a generated value into .env; docker compose reads it.
       - JWT_SECRET=${JWT_SECRET:?set JWT_SECRET in .env, or run `make env` to generate one}
