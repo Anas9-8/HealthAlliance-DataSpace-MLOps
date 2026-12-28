@@ -4,7 +4,12 @@
 
 <p align="center">Fixed rules say what every patient needs. A model only suggests <b>the order of extra calls</b>. People decide.</p>
 
-<p align="center"><a href="https://anas9-8.github.io/healthalliance/"><img src="docs/demo.svg" height="48" alt="Open the 3D demo"></a></p>
+<p align="center"><a href="https://anas9-8.github.io/healthalliance/"><img src="docs/demo.svg" height="48" alt="Try it live in the browser"></a></p>
+
+> [!IMPORTANT]
+> **This is a working program, not only a 3D animation.**
+> **[▶ Try it yourself](https://anas9-8.github.io/healthalliance/#liste)** – decide who gets a call, change the data and see what changes. All people in it are invented. No sign-up.
+> The 3D room above the tool explains how the process works.
 
 <p align="center"><code>Python</code> <code>scikit-learn</code> <code>MLflow</code> <code>DVC</code> <code>Airflow</code> <code>FastAPI</code> <code>PostgreSQL</code> <code>Docker</code> <code>Kubernetes</code> <code>GitHub Actions</code></p>
 
